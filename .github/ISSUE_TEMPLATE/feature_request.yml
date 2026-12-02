@@ -1,0 +1,25 @@
+name: Feature Request
+description: 提出新功能建议或体验优化想法
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想解决什么使用场景？
+      description: 描述痛点或高频操作路径。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 你希望如何交互或实现？
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 确认离线与安全原则
+      options:
+        - label: 该需求不需要引入第三方闭源 SDK 或强制云端账号体系
+          required: true

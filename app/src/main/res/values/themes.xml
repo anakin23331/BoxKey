@@ -1,0 +1,18 @@
+<resources>
+    <style name="Theme.BoxKey" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F5F7</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <!-- 状态栏磁贴半透明浮层主题：在原 App 上方平滑浮起，不遮断原页面上下文 -->
+    <style name="Theme.BoxKey.QuickFill" parent="Theme.BoxKey">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.42</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+    </style>
+</resources>

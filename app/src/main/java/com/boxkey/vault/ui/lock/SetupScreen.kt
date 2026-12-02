@@ -1,0 +1,259 @@
+package com.boxkey.vault.ui.lock
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.boxkey.vault.R
+import com.boxkey.vault.ui.components.BkGroupCard
+import com.boxkey.vault.ui.components.BkPrimaryButton
+import com.boxkey.vault.ui.theme.BkMotion
+import com.boxkey.vault.ui.theme.BkTheme
+
+/** 首次启动：设置主密码（必设，≥8 位），可选启用生物识别。 */
+@Composable
+fun SetupScreen(vm: LockViewModel) {
+    val c = BkTheme.colors
+    val pw1 by vm.setupPw1.collectAsState()
+    val pw2 by vm.setupPw2.collectAsState()
+    val error by vm.setupError.collectAsState()
+    val busy by vm.setupBusy.collectAsState()
+    val useBio by vm.useBiometric.collectAsState()
+    val capable by vm.biometricCapable.collectAsState()
+
+    var show1 by remember { mutableStateOf(false) }
+    var show2 by remember { mutableStateOf(false) }
+
+    val lenOk = pw1.length >= 8
+    val matchOk = pw2.isNotEmpty() && pw1 == pw2
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(44.dp))
+        Box(
+            Modifier
+                .size(68.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(c.accentSoft)
+                .border(0.75.dp, c.accent.copy(alpha = 0.22f), RoundedCornerShape(20.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = c.accent, modifier = Modifier.size(28.dp))
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Text("欢迎使用密盒", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.textPrimary)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "设置一个主密码来创建你的本地加密金库",
+            fontSize = 14.sp,
+            color = c.textSecondary,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(Modifier.height(28.dp))
+
+        BkGroupCard(contentPadding = PaddingValues(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = pw1,
+                    onValueChange = vm::setSetupPw1,
+                    label = { Text("主密码") },
+                    placeholder = { Text("至少 8 位字符", color = c.textTertiary) },
+                    singleLine = true,
+                    visualTransformation = if (show1) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { show1 = !show1 }) {
+                            Icon(
+                                painter = painterResource(if (show1) R.drawable.ic_eye_off else R.drawable.ic_eye),
+                                contentDescription = if (show1) "隐藏" else "显示",
+                                tint = if (show1) c.accent else c.textTertiary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = c.accent,
+                        unfocusedBorderColor = c.borderStrong
+                    ),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Next
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = pw2,
+                    onValueChange = vm::setSetupPw2,
+                    label = { Text("确认主密码") },
+                    singleLine = true,
+                    visualTransformation = if (show2) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { show2 = !show2 }) {
+                            Icon(
+                                painter = painterResource(if (show2) R.drawable.ic_eye_off else R.drawable.ic_eye),
+                                contentDescription = if (show2) "隐藏" else "显示",
+                                tint = if (show2) c.accent else c.textTertiary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = c.accent,
+                        unfocusedBorderColor = c.borderStrong
+                    ),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { vm.submitSetup() }),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    RequirementHint("至少 8 位", lenOk)
+                    RequirementHint("两次输入一致", matchOk)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        BkGroupCard {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("启用生物识别解锁", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.textPrimary)
+                    Text(
+                        if (capable) "支持指纹/面容快速解锁，主密码作为兜底" else "当前设备未检测到可用生物识别",
+                        fontSize = 12.sp,
+                        color = c.textSecondary
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Switch(checked = useBio, onCheckedChange = vm::setUseBiometric, enabled = capable)
+            }
+        }
+
+        AnimatedVisibility(
+            visible = error != null,
+            enter = expandVertically(BkMotion.snappy()) + fadeIn(tween(160)),
+            exit = shrinkVertically(BkMotion.snappy()) + fadeOut(tween(120))
+        ) {
+            error?.let { msg ->
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(c.dangerSoft)
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Text(msg, color = c.danger, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+        BkPrimaryButton(
+            text = "创建金库",
+            enabled = lenOk && matchOk,
+            busy = busy,
+            onClick = vm::submitSetup
+        )
+
+        Spacer(Modifier.height(20.dp))
+        Text(
+            "主密码是解锁金库的唯一钥匙，不会上传至任何服务器。请务必妥善保管，并定期在设置中备份。",
+            fontSize = 12.sp,
+            color = c.textTertiary,
+            lineHeight = 18.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        Spacer(Modifier.height(28.dp))
+    }
+}
+
+@Composable
+private fun RequirementHint(label: String, satisfied: Boolean) {
+    val c = BkTheme.colors
+    val color by animateColorAsState(
+        targetValue = if (satisfied) c.ok else c.textTertiary,
+        animationSpec = tween(160),
+        label = "reqHint"
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(Icons.Filled.Check, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Text(label, fontSize = 12.sp, color = color, fontWeight = if (satisfied) FontWeight.SemiBold else FontWeight.Normal)
+    }
+}

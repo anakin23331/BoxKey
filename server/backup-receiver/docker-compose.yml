@@ -1,0 +1,41 @@
+# BoxKey 自建加密备份接收端（参考部署）
+#
+# 使用前：
+#   1. 生成令牌：openssl rand -hex 32
+#   2. 导出到当前 shell：export BOXKEY_TOKEN='...'（Windows PowerShell：$env:BOXKEY_TOKEN='...'）
+#   3. mkdir -p backups && sudo chown -R 10001:10001 backups
+#   4. docker compose up -d
+#
+# 只绑定回环地址：容器本身不做 TLS，必须由 Nginx/Caddy 等反代到 127.0.0.1:8799，
+# 不要把 8799 直接映射到 0.0.0.0。
+
+services:
+  backup-receiver:
+    build: .
+    image: boxkey-backup-receiver:latest
+    container_name: boxkey-backup-receiver
+    restart: unless-stopped
+    environment:
+      BOXKEY_TOKEN: "${BOXKEY_TOKEN:?set BOXKEY_TOKEN}"
+      BOXKEY_HOST: "0.0.0.0"
+      BOXKEY_PORT: "8799"
+      BOXKEY_BACKUP_DIR: /data/backups
+      BOXKEY_UPLOAD_PATH: /boxkey/upload
+      # 默认 40 MiB，需与客户端/反代 client_max_body_size 保持一致
+      BOXKEY_MAX_BYTES: "41943040"
+    ports:
+      - "127.0.0.1:8799:8799"
+    volumes:
+      - ./backups:/data/backups
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import os,sys,urllib.request; p=os.environ.get('BOXKEY_PORT','8799'); sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:'+p+'/healthz', timeout=3).status == 200 else 1)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s

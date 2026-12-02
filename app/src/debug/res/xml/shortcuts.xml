@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="scan_totp"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_qr"
+        android:shortcutShortLabel="@string/shortcut_scan_totp_short"
+        android:shortcutLongLabel="@string/shortcut_scan_totp_long">
+        <intent
+            android:action="com.boxkey.vault.SHORTCUT_SCAN_TOTP"
+            android:targetPackage="com.boxkey.vault.debug"
+            android:targetClass="com.boxkey.vault.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="new_account"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_new_account_short"
+        android:shortcutLongLabel="@string/shortcut_new_account_long">
+        <intent
+            android:action="com.boxkey.vault.SHORTCUT_NEW_ACCOUNT"
+            android:targetPackage="com.boxkey.vault.debug"
+            android:targetClass="com.boxkey.vault.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="pw_generator"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_key"
+        android:shortcutShortLabel="@string/shortcut_pw_gen_short"
+        android:shortcutLongLabel="@string/shortcut_pw_gen_long">
+        <intent
+            android:action="com.boxkey.vault.SHORTCUT_PW_GENERATOR"
+            android:targetPackage="com.boxkey.vault.debug"
+            android:targetClass="com.boxkey.vault.MainActivity" />
+    </shortcut>
+
+</shortcuts>

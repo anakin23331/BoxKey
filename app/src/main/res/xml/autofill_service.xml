@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自动填充服务声明：settingsActivity 指向应用主界面，供系统「自动填充设置」入口跳转。
+     compatibility-package 让系统按兼容模式解析浏览器的 WebView/DOM 登录表单，
+     maxLongVersionCode 取足够大的值，避免浏览器升级后兼容模式失效。 -->
+<autofill-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.boxkey.vault.MainActivity">
+    <compatibility-package android:name="com.android.chrome" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.chrome.beta" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.chrome.dev" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.microsoft.emmx" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="org.mozilla.firefox" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="org.mozilla.firefox_beta" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.brave.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.opera.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.vivaldi.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.kiwibrowser.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.sec.android.app.sbrowser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.quark.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.ucmobile" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="mark.via" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="mark.via.gp" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.duckduckgo.mobile.android" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.mi.globalbrowser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.android.browser" android:maxLongVersionCode="10000000000" />
+    <!-- 国产/厂商浏览器 -->
+    <compatibility-package android:name="com.honor.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.hihonor.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.oplus.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.coloros.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.nearme.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.heytap.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.vivo.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.huawei.browser" android:maxLongVersionCode="10000000000" />
+    <!-- 主流第三方浏览器 -->
+    <compatibility-package android:name="com.tencent.mtt" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.yandex.browser" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="org.cromite.cromite" android:maxLongVersionCode="10000000000" />
+    <compatibility-package android:name="com.ecosia.android" android:maxLongVersionCode="10000000000" />
+</autofill-service>

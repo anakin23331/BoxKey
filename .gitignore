@@ -1,0 +1,43 @@
+# Gradle & build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE & OS
+*.iml
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local SDK & signing secrets (NEVER commit!)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+.env.*
+
+# Release packages & vault backups
+*.apk
+*.aab
+*.boxkey
+*.tar
+*.zip
+
+# Local debug / agent artifacts
+.shots/
+.dsh/
+.workbuddy/
+*.log
+
+# Python bytecode & local backup receiver data
+__pycache__/
+*.py[cod]
+server/backup-receiver/backups/

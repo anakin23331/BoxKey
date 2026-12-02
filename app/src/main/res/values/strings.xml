@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">密盒 BoxKey</string>
+
+    <!-- 桌面快捷方式文案（shortcuts.xml 只能引用 @string/，不能内联） -->
+    <string name="shortcut_scan_totp_short">扫码 2FA</string>
+    <string name="shortcut_scan_totp_long">扫描二维码添加 2FA</string>
+    <string name="shortcut_new_account_short">新建账号</string>
+    <string name="shortcut_new_account_long">新建账号条目</string>
+    <string name="shortcut_pw_gen_short">生成密码</string>
+    <string name="shortcut_pw_gen_long">打开密码生成器</string>
+
+    <!-- 系统自动填充服务在「设置 → 自动填充」列表中的显示名 -->
+    <string name="autofill_service_label">密盒 BoxKey 自动填充</string>
+
+    <!-- 下拉状态栏快捷磁贴显示名 -->
+    <string name="quick_fill_tile_label">密盒速填</string>
+</resources>

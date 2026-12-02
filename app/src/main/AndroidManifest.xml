@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Android 13+ 通知权限：用于「密盒速填」通知栏接力复制按钮（不含任何明文） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 扫码为可选能力：无摄像头的设备（平板/模拟器）仍可通过相册选图识别 -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- Android 11+ 包可见性：仅声明查询已安装的 HTTPS 浏览器，用于自动填充校验浏览器合法性
+         （防未安装浏览器包名被恶意应用占位仿冒），无需高危 QUERY_ALL_PACKAGES 权限。 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".BoxKeyApp"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.BoxKey">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- 桌面长按快捷方式（res/xml/shortcuts.xml） -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- 系统自动填充服务：仅系统以 BIND_AUTOFILL_SERVICE 权限绑定，不对外暴露能力 -->
+        <service
+            android:name=".autofill.BoxKeyAutofillService"
+            android:label="@string/autofill_service_label"
+            android:exported="true"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
+        </service>
+
+        <!-- 自动填充认证/选择页：仅由本应用显式 PendingIntent 调起，
+             exported=false 杜绝外部启动，excludeFromRecents 不留最近任务历史。
+             taskAffinity="" + autoRemoveFromRecents：让认证页独立成栈且不挂到宿主 App
+             的任务栈上，避免填充过程中被切走/复用时把已解锁的金库界面带到前台。 -->
+        <activity
+            android:name=".autofill.AutofillAuthActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:autoRemoveFromRecents="true"
+            android:theme="@style/Theme.BoxKey"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+
+        <!-- 参考图分享：仅暴露应用私有 cache/shared_images 目录 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- 下拉状态栏「密盒速填」快捷磁贴：国产 App 屏蔽自动填充时的零切屏兜底方案 -->
+        <service
+            android:name=".quickfill.QuickFillTileService"
+            android:label="@string/quick_fill_tile_label"
+            android:icon="@drawable/ic_tile_quick_fill"
+            android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="false" />
+        </service>
+
+        <!-- 状态栏磁贴半透明浮层检索页：独立任务栈且不入最近任务，严格遵循锁屏与防截屏策略 -->
+        <activity
+            android:name=".quickfill.QuickFillActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:autoRemoveFromRecents="true"
+            android:theme="@style/Theme.BoxKey.QuickFill"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+
+        <!-- 通知栏接力复制动作接收器：exported=false，Intent 仅携带一次性随机 token，绝不传明文 -->
+        <receiver
+            android:name=".quickfill.RelayCopyReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

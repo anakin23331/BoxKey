@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 盒子 -->
+    <path
+        android:fillColor="#7FD1C8"
+        android:pathData="M34,42 L74,42 A6,6 0 0 1 80,48 L80,72 A6,6 0 0 1 74,78 L34,78 A6,6 0 0 1 28,72 L28,48 A6,6 0 0 1 34,42 Z" />
+    <!-- 盒盖 -->
+    <path
+        android:fillColor="#A8E5DD"
+        android:pathData="M32,34 L76,34 A5,5 0 0 1 81,39 L81,42 L27,42 L27,39 A5,5 0 0 1 32,34 Z" />
+    <!-- 锁孔 -->
+    <path
+        android:fillColor="#1E2A32"
+        android:pathData="M54,52 m-4,0 a4,4 0 1 1 8,0 a4,4 0 1 1 -8,0" />
+    <path
+        android:fillColor="#1E2A32"
+        android:pathData="M52,54 L56,54 L57,64 L51,64 Z" />
+</vector>

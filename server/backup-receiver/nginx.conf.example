@@ -1,0 +1,95 @@
+# BoxKey 自建加密备份接收端 —— Nginx TLS 反向代理示例
+#
+# 用法：
+#   1. 把 backup.example.com 全部换成你自己的域名（切勿照抄示例域名）。
+#   2. 用 certbot 等申请证书，证书路径按实际修改。
+#   3. 放进 /etc/nginx/conf.d/（在 http{} 内 include）或直接并入站点配置。
+#   4. nginx -t && systemctl reload nginx
+#
+# 安全要点：
+#   * 只对外暴露 443；8799 只监听 127.0.0.1（见 docker-compose.yml / systemd 单元）。
+#   * client_max_body_size 必须 >= 服务端 BOXKEY_MAX_BYTES（默认 40MiB）与客户端上限（32MiB）。
+#   * 不要把请求体或 Authorization 头写进访问日志（默认不会记录这两者）。
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name backup.example.com;
+
+    # 只用于 ACME 验证（certbot --webroot -w /var/www/certbot），其余一律跳 HTTPS
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    # 兼容写法：nginx < 1.25.1 只认 listen ... http2；
+    # 若你的 nginx >= 1.25.1，可改为 `listen 443 ssl;` + `http2 on;` 消除弃用警告。
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name backup.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/backup.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/backup.example.com/privkey.pem;
+
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_ciphers         ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    # 备份正文本身是密文，但大小上限仍要与服务端保持一致
+    client_max_body_size 40m;
+    client_body_timeout  120s;
+    client_body_buffer_size 128k;
+
+    access_log /var/log/nginx/boxkey-backup.access.log;
+    error_log  /var/log/nginx/boxkey-backup.error.log warn;
+
+    # 上传端点：方法限制交给后端处理（GET → 405 JSON），这样客户端能拿到一致的错误体。
+    # 如确实要在 Nginx 层拒绝非 POST，可加 `limit_except POST { deny all; }`，
+    # 但那样返回的是 Nginx 的 403 HTML，而不是后端 JSON。
+    location = /boxkey/upload {
+        proxy_pass http://127.0.0.1:8799;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # 默认就会透传，这里显式写出以便审阅：令牌与文件名必须原样到达后端
+        proxy_set_header Authorization     $http_authorization;
+        proxy_set_header X-BoxKey-Filename $http_x_boxkey_filename;
+
+        # 先把正文收全再转发：后端因此总能拿到完整 Content-Length，错误响应也不会被
+        # “客户端还在发正文”打断（避免连接被重置）
+        proxy_request_buffering on;
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    120s;
+        proxy_read_timeout    120s;
+        proxy_buffering       off;
+
+        # 不要用 Nginx 的错误页覆盖后端 JSON
+        proxy_intercept_errors off;
+    }
+
+    location = /healthz {
+        proxy_pass http://127.0.0.1:8799;
+        proxy_http_version 1.1;
+        proxy_set_header Host      $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        access_log off;
+    }
+
+    # 其它路径一律 404，避免暴露任何静态目录
+    location / {
+        return 404;
+    }
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 网络安全配置：
+     1. 明确仅信任系统预置根证书（拒绝用户侧安装的 MITM 抓包 CA）；
+     2. Android network-security-config 的 domain-config 无法表达 RFC1918 私网 IP 段
+        （192.168.* / 10.* / 172.16-31.*），为了继续兼容用户自建局域网备份服务与本地 Ollama，
+        此处保留套接字层通道，由代码层（BackupUploader.isSafeUploadUrl / ConnectivityTester.isSafeEndpointUrl）
+        在发起任何请求前硬拦截所有公网明文 http:// 及可伪造的 *.local 域名。 -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
