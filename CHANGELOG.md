@@ -4,19 +4,31 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。本项目为 Android 应用，`versionName` 与 `versionCode` 同步递增；`versionCode` 是 Android 判断升级的唯一依据。
 
-> **日期说明**：仅 `v0.20.0` 与 `v0.21.0` 有明确发布月（均为 2026-12）。更早的里程碑未逐版记录发布日期，故不标注具体日期，只按版本顺序与主题归并；其中标出完整日期的个别条目来自当时的 ADR / PRD 记录。
+> **日期说明**：`v0.20.0`、`v0.21.0` 与 `v0.21.1` 均有明确发布月（均为 2026-12）。更早的里程碑未逐版记录发布日期，故不标注具体日期，只按版本顺序与主题归并；其中标出完整日期的个别条目来自当时的 ADR / PRD 记录。
 
 ---
 
 ## [Unreleased]
 
+暂无排期变更。功能取舍请先阅读 [`docs/adr/ADR-006-功能范围-刻意不做清单.md`](docs/adr/ADR-006-功能范围-刻意不做清单.md)。
+
+---
+
+## [0.21.1] - 2026-12
+
+`versionCode = 25` · Room Schema **v10**（未变更）· `minSdk = 29` / `targetSdk = 36` · MIT License
+
+本版本为聚焦 **Android 11+ 系统自动填充键盘内联建议** 的热修复版本，可与 `v0.21.0` 签名一致直接覆盖升级，无数据迁移。
+
 ### 修复
 
 - **修复 Android 11+ 键盘内联自动填充建议未启用与单芯片被隐藏的问题**：
-  - 在 `app/src/main/res/xml/autofill_service.xml` 补齐 `android:supportsInlineSuggestions="true"`，使系统 `AutofillManagerService` 正常下发 `InlineSuggestionsRequest`。
-  - 修正 `BoxKeyAutofillService` 中孤立兜底内联芯片（锁库态「解锁密盒」、无直接匹配时的「在密盒中选择 / 选择 2FA」）错误设置 `pinned = true` 导致 AOSP 判定 `hasSuggestionToShow=false` 而被键盘隐藏的问题，现仅在存在直接匹配芯片时将尾部选择器芯片设为 `pinned = true`。
+  - 在 `app/src/main/res/xml/autofill_service.xml` 补齐 `android:supportsInlineSuggestions="true"`，使系统 `AutofillManagerService` 正常向密盒下发 `InlineSuggestionsRequest`。
+  - 修正 `BoxKeyAutofillService` 中孤立兜底内联芯片（锁库态「解锁密盒」、无直接匹配时的「在密盒中选择 / 选择 2FA」）错误设置 `pinned = true` 导致 AOSP 判定 `hasSuggestionToShow=false` 而被输入法隐藏的问题，现仅在存在直接匹配芯片时将尾部选择器芯片设为 `pinned = true`。已在 Android 14 + Gboard 真机/模拟器验证恢复键盘候选栏直出与一键回填。
 
-> 更多功能取舍与边界请阅读 [`docs/adr/ADR-006-功能范围-刻意不做清单.md`](docs/adr/ADR-006-功能范围-刻意不做清单.md)。
+### 文档
+
+- 在 [`README.md`](README.md) 与 [`README_EN.md`](README_EN.md) 新增 **「系统自动填充与密盒速填」** 专题章节，并附上 4 张 Android 14 实拍截图（键盘内联建议、一键回填表单、状态栏密盒速填浮层、通知栏零明文接力）。
 
 ---
 
@@ -207,10 +219,11 @@
 
 ## 版本对照
 
-`v0.20.0`（`versionCode 23`）与 `v0.21.0`（`versionCode 24`）的 `versionCode` 与 Room Schema（`v10`）为当前仓库中的确定值。更早版本只保证**能从 v1 逐级迁移到 v10**，其具体的 `versionCode` / Schema 快照请查阅对应的 git tag。
+`v0.20.0`（`versionCode 23`）、`v0.21.0`（`versionCode 24`）与 `v0.21.1`（`versionCode 25`）的 `versionCode` 与 Room Schema（`v10`）为当前仓库中的确定值。更早版本只保证**能从 v1 逐级迁移到 v10**，其具体的 `versionCode` / Schema 快照请查阅对应的 git tag。
 
 | 版本 | 主题 |
 |---|---|
+| 0.21.1（`versionCode 25` · Schema v10） | 修复 Android 11+ 自动填充键盘内联建议配置与单芯片 `pinned` 隐藏问题，双语 README 新增自动填充与密盒速填实拍专题 |
 | 0.21.0（`versionCode 24` · Schema v10） | 局域网 v2（X25519 + HKDF + SAS + 手机端授权）、浏览器 APK 签名钉扎、Lean Backup、`LocaleHelper` 部分英文化、双语文档与前端 / 屏幕模块化 |
 | 0.20.0（`versionCode 23` · Schema v10） | 三栏局域网工作台、首页顶栏入口、MIT 开源与工程化 |
 | 0.19.0 | 局域网加密工作台、速填磁贴与零明文接力、全局拼音搜索、密码历史 / 敏感字段 / 恢复码 |
@@ -225,12 +238,13 @@
 - [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)
 - [语义化版本](https://semver.org/lang/zh-CN/)
 - 仓库：`https://github.com/anakin23331/BoxKey`
-- 版本对比：`https://github.com/anakin23331/BoxKey/compare/v0.20.0...v0.21.0`
+- 版本对比：`https://github.com/anakin23331/BoxKey/compare/v0.21.0...v0.21.1`
 - 安全策略：[`SECURITY.md`](SECURITY.md)
 - 贡献指南：[`CONTRIBUTING.md`](CONTRIBUTING.md)
 - 架构决策记录：[`docs/adr/README.md`](docs/adr/README.md)
 
-[Unreleased]: https://github.com/anakin23331/BoxKey/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/anakin23331/BoxKey/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/anakin23331/BoxKey/releases/tag/v0.21.1
 [0.21.0]: https://github.com/anakin23331/BoxKey/releases/tag/v0.21.0
 [0.20.0]: https://github.com/anakin23331/BoxKey/releases/tag/v0.20.0
 [0.19.0]: https://github.com/anakin23331/BoxKey/releases/tag/v0.19.0

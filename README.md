@@ -7,7 +7,7 @@
 [简体中文](README.md) · [English](README_EN.md)
 
 [![Download APK](https://img.shields.io/github/v/release/anakin23331/BoxKey?label=Download%20APK&color=238636)](https://github.com/anakin23331/BoxKey/releases/latest)
-[![Version](https://img.shields.io/badge/version-v0.21.0-8957E5.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.21.1-8957E5.svg)](CHANGELOG.md)
 [![Android 10+](https://img.shields.io/badge/Android-10%2B%20%C2%B7%20targetSdk%2036-3DDC84.svg)](https://developer.android.com/about/versions)
 [![Kotlin 2.2.20](https://img.shields.io/badge/Kotlin-2.2.20-7F52FF.svg)](https://kotlinlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3DA639.svg)](LICENSE)
@@ -209,7 +209,7 @@ flowchart LR
 
 ### 1. 直接安装签名 APK
 
-前往 [**GitHub Releases**](https://github.com/anakin23331/BoxKey/releases/latest) 下载 `BoxKey-v0.21.0.apk` 与同目录的 `SHA256SUMS.txt`，安装前校验哈希：
+前往 [**GitHub Releases**](https://github.com/anakin23331/BoxKey/releases/latest) 下载 `BoxKey-v0.21.1.apk` 与同目录的 `SHA256SUMS.txt`，安装前校验哈希：
 
 ```bash
 sha256sum -c SHA256SUMS.txt

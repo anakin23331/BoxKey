@@ -7,7 +7,7 @@
 [简体中文](README.md) · [English](README_EN.md)
 
 [![Download APK](https://img.shields.io/github/v/release/anakin23331/BoxKey?label=Download%20APK&color=238636)](https://github.com/anakin23331/BoxKey/releases/latest)
-[![Version](https://img.shields.io/badge/version-v0.21.0-8957E5.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.21.1-8957E5.svg)](CHANGELOG.md)
 [![Android 10+](https://img.shields.io/badge/Android-10%2B%20%C2%B7%20targetSdk%2036-3DDC84.svg)](https://developer.android.com/about/versions)
 [![Kotlin 2.2.20](https://img.shields.io/badge/Kotlin-2.2.20-7F52FF.svg)](https://kotlinlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3DA639.svg)](LICENSE)
@@ -209,7 +209,7 @@ Full cryptographic tables, the 4-tier browser verification matrix, threat model 
 
 ### 1. Download Signed APK
 
-Grab `BoxKey-v0.21.0.apk` and `SHA256SUMS.txt` from [**GitHub Releases**](https://github.com/anakin23331/BoxKey/releases/latest) and verify before installing:
+Grab `BoxKey-v0.21.1.apk` and `SHA256SUMS.txt` from [**GitHub Releases**](https://github.com/anakin23331/BoxKey/releases/latest) and verify before installing:
 
 ```bash
 sha256sum -c SHA256SUMS.txt
