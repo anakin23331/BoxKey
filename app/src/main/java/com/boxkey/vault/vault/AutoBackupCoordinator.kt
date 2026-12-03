@@ -29,7 +29,14 @@ class AutoBackupCoordinator(
     context: Context,
     private val vaultManager: VaultManager,
     private val uploader: BackupUploader,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    /**
+     * 是否把提示词参考图写进备份（精简备份开关）。
+     *
+     * 默认 `{ true }` 保持历史行为，现有调用方（AppContainer）无需改动；
+     * 设置页可注入读取用户偏好的 lambda，在自动 / 手动两条路径上统一生效。
+     */
+    private val includePromptImages: () -> Boolean = { true }
 ) {
 
     sealed interface Outcome {
@@ -63,7 +70,12 @@ class AutoBackupCoordinator(
                     val now = System.currentTimeMillis()
                     if (AutoBackupPolicy.isDue(cfg.lastSuccessAt, now)) {
                         val envelope = try {
-                            BackupManager(session.db).exportWithKek(kek, salt, iterations)
+                            BackupManager(session.db).exportWithKek(
+                                kek = kek,
+                                salt = salt,
+                                iterations = iterations,
+                                includePromptImages = includePromptImages()
+                            )
                         } catch (e: Exception) {
                             session.backupConfig.recordFailure(now, "本地备份失败：${e.message}")
                             null
@@ -108,7 +120,7 @@ class AutoBackupCoordinator(
             return Outcome.Failed("主密码错误")
         }
         val envelope = try {
-            BackupManager(session.db).export(password)
+            BackupManager(session.db).export(password, includePromptImages = includePromptImages())
         } catch (e: Exception) {
             session.backupConfig.recordFailure(now, "本地备份失败：${e.message}")
             return Outcome.Failed("本地备份失败：${e.message}")

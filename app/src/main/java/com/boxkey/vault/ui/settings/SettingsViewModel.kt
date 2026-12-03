@@ -11,8 +11,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.boxkey.vault.BoxKeyApp
 import com.boxkey.vault.autofill.AutofillMatcher
+import com.boxkey.vault.autofill.BrowserSignatureVerifier
 import com.boxkey.vault.crypto.TotpAlgorithm
 import com.boxkey.vault.crypto.TotpGenerator
+import com.boxkey.vault.data.AppLanguage
 import com.boxkey.vault.data.GroupFilter
 import com.boxkey.vault.data.SettingsStore
 import com.boxkey.vault.data.ThemeMode
@@ -56,6 +58,15 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val allowScreenshot: StateFlow<Boolean> = container.settings.allowScreenshot
     val clipboardClearSec: StateFlow<Int> = container.settings.clipboardClearSec
 
+    /** 界面语言偏好（跟随系统 / 简体中文 / English）。 */
+    val appLanguage: StateFlow<AppLanguage> = container.settings.appLanguage
+
+    /**
+     * 备份是否排除提示词图片：为 true 时导出走「精简备份」。
+     * 默认 false（包含图片），与历史导出行为完全一致。
+     */
+    val backupExcludeImages: StateFlow<Boolean> = container.settings.backupExcludeImages
+
     /** 自动填充「保存新账号」提示开关（默认开启，关闭后只填充不再打扰）。 */
     val autofillSavePrompt: StateFlow<Boolean> = container.settings.autofillSavePrompt
 
@@ -86,17 +97,37 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setAllowScreenshot(allow: Boolean) = container.settings.setAllowScreenshot(allow)
     fun setClipboardClearSec(sec: Int) = container.settings.setClipboardClearSec(sec)
     fun setAutofillSavePrompt(enabled: Boolean) = container.settings.setAutofillSavePrompt(enabled)
+    fun setAppLanguage(lang: AppLanguage) = container.settings.setAppLanguage(lang)
+    fun setBackupExcludeImages(exclude: Boolean) = container.settings.setBackupExcludeImages(exclude)
 
     // ---- 自定义受信任浏览器（自动填充把命中的包名当作浏览器进程） ----
 
     /** 用户显式添加的受信任浏览器包名（已归一化，交给 AutofillMatcher 与内置表同等对待）。 */
     val customBrowsers: StateFlow<Set<String>> = container.settings.customBrowserPackages
 
+    /**
+     * 自定义浏览器的 TOFU 签名指纹（`包名 -> APK 证书 SHA-256`）。
+     * 自动填充侧会把这份表传给 [BrowserSignatureVerifier.isVerifiedBrowser]。
+     */
+    val customBrowserCertPins: StateFlow<Map<String, String>> =
+        container.settings.customBrowserCertPins
+
     /** 内置浏览器包名数量，仅用于设置页展示「内置 N 款」。 */
     val builtInBrowserCount: Int = AutofillMatcher.builtInBrowserCount()
 
+    /** 已硬编码官方签名指纹的主流浏览器数量，设置页展示「N 款已钉扎签名」。 */
+    val pinnedBrowserCount: Int get() = BrowserSignatureVerifier.PINNED_BROWSER_SIGNATURES.size
+
     /**
-     * 添加一个受信任浏览器包名：校验 → 去重 → 落库。
+     * 添加一个受信任浏览器包名：校验 → **读取 APK 签名并 TOFU 锁定** → 落库。
+     *
+     * 必须要求「当前已安装」：允许添加一个尚未安装的包名，等于把信任白送给未来任何
+     * 抢注该包名的应用 —— 它一装上就直接拿到免确认直出的资格。拒绝添加不会有副作用，
+     * 用户装好浏览器后再添加即可。
+     *
+     * 多签名 APK（同一包有多份活跃签名者）只记录第一份指纹是危险的：核验时要求
+     * 「全部签名者都等于指纹」，因此多签名时干脆不给指纹，退化为需要证书的 INTENT_ONLY，
+     * 并提示用户这是无法唯一钉扎的自定义浏览器。
      *
      * @return `null` 表示添加成功；非空字符串是给用户看的校验错误，可直接作为输入框报错。
      */
@@ -105,9 +136,24 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         if (trimmed.isEmpty()) return "请输入浏览器应用包名"
         if (!SettingsStore.isValidPackageName(trimmed)) return "包名格式无效（示例：com.example.browser）"
         if (AutofillMatcher.isBrowserPackage(trimmed)) return "该浏览器已在内置受信任列表中"
-        val added = container.settings.addCustomBrowserPackage(trimmed)
+        if (container.settings.customBrowserPackages.value.contains(trimmed)) return "该包名已存在"
+
+        val certs = BrowserSignatureVerifier.getSigningCertSha256s(
+            getApplication<Application>(),
+            trimmed
+        )
+        if (certs.isEmpty()) {
+            return "未检测到该应用，请先安装后再添加以自动锁定其签名指纹"
+        }
+        // 单签名：正常路径，把唯一指纹 TOFU 锁定；多签名：无法唯一钉扎，只加包名不加指纹。
+        val singleCert = certs.singleOrNull()
+        val added = container.settings.addCustomBrowserPackage(trimmed, singleCert)
         if (!added) return "该包名已存在"
-        _message.value = "已添加受信任浏览器：$trimmed"
+        _message.value = if (singleCert != null) {
+            "已添加受信任浏览器：$trimmed（签名已锁定 ${BrowserSignatureVerifier.shortFingerprint(singleCert)}）"
+        } else {
+            "已添加受信任浏览器：$trimmed（该应用有 ${certs.size} 份签名，无法唯一锁定指纹）"
+        }
         return null
     }
 
@@ -304,8 +350,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             try {
+                // 用户在设置页可选择「精简备份」（排除提示词图片）；默认包含，与历史行为一致。
+                val includeImages = !container.settings.backupExcludeImages.value
                 val envelope = withContext(Dispatchers.IO) {
-                    container.backupManager(session).export(password)
+                    container.backupManager(session)
+                        .export(password, includePromptImages = includeImages)
                 }
                 _export.value = _export.value.copy(busy = false, pendingEnvelope = envelope, dialogOpen = false)
             } catch (e: Exception) {
@@ -692,6 +741,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val nextText: String = "",
         val localCount: Int = 0,
         val localFiles: List<LocalBackupItem> = emptyList(),
+        val promptImageBytes: Long = 0L,
         val busy: Boolean = false,
         val serverDialogOpen: Boolean = false,
         val passwordDialogOpen: Boolean = false,
@@ -723,6 +773,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
+            val promptImageBytes = withContext(Dispatchers.IO) {
+                runCatching { BackupManager(session.db).estimatePromptImageBytes() }.getOrDefault(0L)
+            }
             _auto.value = _auto.value.copy(
                 autoEnabled = cfg.autoEnabled,
                 serverUrl = cfg.serverUrl.orEmpty(),
@@ -733,7 +786,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 due = AutoBackupPolicy.isDue(cfg.lastSuccessAt, now),
                 nextText = AutoBackupPolicy.describe(cfg.lastSuccessAt, now),
                 localCount = localFiles.size,
-                localFiles = localFiles
+                localFiles = localFiles,
+                promptImageBytes = promptImageBytes
             )
         }
     }

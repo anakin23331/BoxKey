@@ -1,0 +1,170 @@
+<resources>
+    <string name="app_name">密盒 BoxKey</string>
+
+    <!-- 桌面快捷方式文案（shortcuts.xml 只能引用 @string/，不能内联） -->
+    <string name="shortcut_scan_totp_short">扫码 2FA</string>
+    <string name="shortcut_scan_totp_long">扫描二维码添加 2FA</string>
+    <string name="shortcut_new_account_short">新建账号</string>
+    <string name="shortcut_new_account_long">新建账号条目</string>
+    <string name="shortcut_pw_gen_short">生成密码</string>
+    <string name="shortcut_pw_gen_long">打开密码生成器</string>
+
+    <!-- 系统自动填充服务在「设置 → 自动填充」列表中的显示名 -->
+    <string name="autofill_service_label">密盒 BoxKey 自动填充</string>
+
+    <!-- 下拉状态栏快捷磁贴显示名与副标题 -->
+    <string name="quick_fill_tile_label">密盒速填</string>
+    <string name="quick_fill_tile_subtitle">搜索并接力复制</string>
+
+    <!-- 通用按钮与标签 -->
+    <string name="common_cancel">取消</string>
+    <string name="common_confirm">确认</string>
+    <string name="common_save">保存</string>
+    <string name="common_delete">删除</string>
+    <string name="common_close">关闭</string>
+    <string name="common_back">返回</string>
+    <string name="common_copy">复制</string>
+    <string name="common_copied">已复制</string>
+    <string name="common_clear">清空</string>
+    <string name="common_search">搜索</string>
+    <string name="common_add">添加</string>
+    <string name="common_edit">编辑</string>
+    <string name="common_done">完成</string>
+    <string name="common_retry">重试</string>
+    <string name="common_restore">恢复</string>
+    <string name="common_empty">暂无内容</string>
+    <string name="common_loading">加载中…</string>
+    <string name="common_ok">确定</string>
+    <string name="common_show_password">显示密码</string>
+    <string name="common_hide_password">隐藏密码</string>
+
+    <!-- 建库页 -->
+    <string name="setup_welcome_title">欢迎使用密盒</string>
+    <string name="setup_welcome_subtitle">设置一个主密码来创建你的本地加密金库</string>
+    <string name="setup_master_password">主密码</string>
+    <string name="setup_master_password_hint">至少 %1$d 位字符</string>
+    <string name="setup_confirm_password">确认主密码</string>
+    <string name="setup_requirement_length">至少 %1$d 位</string>
+    <string name="setup_requirement_match">两次输入一致</string>
+    <string name="setup_biometric_title">启用生物识别解锁</string>
+    <string name="setup_biometric_desc">支持指纹/面容快速解锁，主密码作为兜底</string>
+    <string name="setup_biometric_unavailable">当前设备未检测到可用生物识别</string>
+    <string name="setup_create_vault">创建金库</string>
+    <string name="setup_footer">主密码是解锁金库的唯一钥匙，不会上传至任何服务器。请务必妥善保管，并定期在设置中备份。</string>
+
+    <!-- 锁屏页 -->
+    <string name="lock_brand">密盒</string>
+    <string name="lock_subtitle_password">输入主密码以解锁本地金库</string>
+    <string name="lock_subtitle_biometric">验证身份以进入本地金库</string>
+    <string name="lock_password_hint">输入主密码</string>
+    <string name="lock_wait_seconds">请等待 %1$d 秒</string>
+    <string name="lock_unlock">解锁金库</string>
+    <string name="lock_use_biometric">使用生物识别解锁</string>
+    <string name="lock_verify_biometric">验证生物识别</string>
+    <string name="lock_switch_to_password">改用主密码解锁</string>
+    <string name="lock_use_password">使用主密码解锁</string>
+    <string name="lock_keystore_invalidated">检测到系统生物识别变更，请先用主密码解锁以重新绑定。</string>
+    <string name="lock_security_note">端侧 AES-256 加密 · 离线安全存储</string>
+
+    <!-- 局域网工作台 -->
+    <string name="lan_title">局域网工作台</string>
+    <string name="lan_status_running">加密运行中</string>
+    <string name="lan_status_stopped">未开启</string>
+    <string name="lan_badge_encrypted">端到端加密</string>
+    <string name="lan_address_label">电脑访问地址</string>
+    <string name="lan_copy_address">复制访问地址</string>
+    <string name="lan_clip_label">局域网工作台地址</string>
+    <string name="lan_qr_hint">电脑端若支持扫码可直接带入配对码，或手动在浏览器输入上方地址</string>
+    <string name="lan_pin_label">6 位配对码</string>
+    <string name="lan_pin_remaining">剩余 %1$s</string>
+    <string name="lan_pin_locked">配对码错误已达 5 次，已自动锁定，请点击刷新配对码解锁</string>
+    <string name="lan_refresh_pin">刷新配对码</string>
+    <string name="lan_extend_five_minutes">+5 分钟</string>
+    <string name="lan_pin_notice">配对码只在本机屏幕显示；刷新后已配对的电脑会立即失效</string>
+    <string name="lan_section_security">安全与连接</string>
+    <string name="lan_allow_push_title">允许电脑推送新条目到手机</string>
+    <string name="lan_allow_push_desc_running">关闭后电脑端只能查看与复制，不能写入新条目</string>
+    <string name="lan_connected_waiting">等待电脑浏览器连接…</string>
+    <string name="lan_connected_ip">已连接：%1$s</string>
+    <string name="lan_connected_ip_fingerprint">已连接：%1$s · 指纹 %2$s</string>
+    <string name="lan_fingerprint_verified">指纹已核对</string>
+    <string name="lan_section_audit">实时操作审计</string>
+    <string name="lan_stop_title">停止后将立即销毁密钥</string>
+    <string name="lan_stop_desc">关闭局域网端口、断开已配对的电脑并清零内存中的会话密钥，需重新开启才能继续传密。</string>
+    <string name="lan_stop_button">立即停止服务并销毁密钥</string>
+    <string name="lan_intro_title">手机 ↔ 电脑，同一 Wi-Fi 直连</string>
+    <string name="lan_intro_subtitle">不经过任何公网服务器</string>
+    <string name="lan_intro_desc">手机与电脑连接同一 Wi-Fi，电脑浏览器打开地址并输入配对码，全程应用层 ChaCha20 + HMAC-SHA256 端到端加密，不经任何公网云端。</string>
+    <string name="lan_intro_secure_hint">抓包只能看到密文；配对码错误 5 次即自动锁定</string>
+    <string name="lan_section_push">推送权限</string>
+    <string name="lan_allow_push_desc_stopped">电脑浏览器可直接把账号、AI 配置与提示词写入手机密盒</string>
+    <string name="lan_start_button">开启局域网工作台</string>
+    <string name="lan_leave_notice">离开本页将立即停服并销毁会话密钥</string>
+    <string name="lan_notice_private_wifi">仅限受信任家庭/私有 Wi-Fi 使用：X25519 前向加密已防被动抓包离线破解，但明文 HTTP 仍不防公共 Wi-Fi 主动劫持，请核对下方安全指纹。</string>
+    <string name="lan_approval_title">新设备请求连接</string>
+    <string name="lan_approval_pending">待授权</string>
+    <string name="lan_approval_source_ip">来源 IP：%1$s</string>
+    <string name="lan_approval_fingerprint_label">安全指纹</string>
+    <string name="lan_approval_hint">请确认电脑浏览器显示的安全指纹完全一致</string>
+    <string name="lan_approval_reject">拒绝</string>
+    <string name="lan_approval_approve">确认授权</string>
+
+    <!-- 密码安全体检 -->
+    <string name="audit_title">密码安全体检</string>
+    <string name="audit_empty_title">还没有可体检的账号</string>
+    <string name="audit_empty_desc">添加账号后即可一键本地扫描空密码、弱密码与跨站点复用风险。</string>
+    <string name="audit_healthy_title">所有账号密码均通过安全检测</string>
+    <string name="audit_healthy_desc">未发现空密码、弱密码或重复使用的密码，继续保持一码一站的好习惯。</string>
+    <string name="audit_section_empty">空密码（%1$d）</string>
+    <string name="audit_section_weak">弱密码（%1$d）</string>
+    <string name="audit_section_reused">重复使用同一密码（%1$d 组 · %2$d 个账号）</string>
+    <string name="audit_pill_no_password">未设密码</string>
+    <string name="audit_headline_empty">暂无账号</string>
+    <string name="audit_headline_excellent">密码状态优秀</string>
+    <string name="audit_headline_good">整体良好，可进一步加固</string>
+    <string name="audit_headline_warning">发现安全隐患，建议尽快修改</string>
+    <string name="audit_headline_danger">存在高危密码风险</string>
+    <string name="audit_status_no_data">暂无数据</string>
+    <string name="audit_status_excellent">状态优秀</string>
+    <string name="audit_status_harden">建议加固</string>
+    <string name="audit_status_attention">需要关注</string>
+    <string name="audit_status_high_risk">高风险</string>
+    <string name="audit_summary">共体检 %1$d 个活跃账号 · 全程端侧离线计算</string>
+    <string name="audit_stat_empty">空密码</string>
+    <string name="audit_stat_weak">弱密码</string>
+    <string name="audit_stat_reused">复用账号</string>
+    <string name="audit_stat_groups">%1$d 组</string>
+    <string name="audit_score_unit">分</string>
+    <string name="audit_no_username">未填用户名</string>
+    <string name="audit_weak_subtitle">%1$s · 约 %2$d bit</string>
+    <string name="audit_reuse_warning">以下 %1$d 个账号共用了同一密码，建议逐一更换</string>
+    <string name="audit_view_detail">查看详情</string>
+    <string name="audit_reason_too_short">长度不足 10 位</string>
+    <string name="audit_reason_repetitive">规律过于简单</string>
+    <string name="audit_reason_low_entropy">复杂度偏低</string>
+
+    <!-- 回收站 -->
+    <string name="trash_title">回收站</string>
+    <string name="trash_restore_all">全部恢复</string>
+    <string name="trash_clear">清空</string>
+    <string name="trash_empty_title">回收站为空</string>
+    <string name="trash_empty_desc">删除的账号、AI 配置、提示词与 2FA 会在此保留 %1$d 天，期间随时可一键恢复。</string>
+    <string name="trash_retention_notice">已删除的条目保留 %1$d 天，到期将自动彻底清除。</string>
+    <string name="trash_remaining_days">剩余 %1$d 天自动清除</string>
+    <string name="trash_expiring_soon">即将自动清除</string>
+    <string name="trash_restore">恢复</string>
+    <string name="trash_hard_delete">彻底删除</string>
+    <string name="trash_delete_title">彻底删除？</string>
+    <string name="trash_delete_message">「%1$s」将从本机永久移除，无法恢复。</string>
+    <string name="trash_clear_title">清空回收站？</string>
+    <string name="trash_clear_message">将永久清除回收站内的全部 %1$d 项数据，此操作无法撤销。</string>
+    <string name="trash_clear_confirm">全部彻底删除</string>
+    <string name="trash_feedback_restored">已恢复「%1$s」</string>
+    <string name="trash_feedback_restored_all">已恢复全部 %1$d 项</string>
+    <string name="trash_feedback_deleted">已彻底删除「%1$s」</string>
+    <string name="trash_feedback_emptied">已清空回收站</string>
+    <string name="trash_type_account">账号</string>
+    <string name="trash_type_ai">AI 配置</string>
+    <string name="trash_type_prompt">提示词</string>
+    <string name="trash_type_totp">2FA</string>
+</resources>

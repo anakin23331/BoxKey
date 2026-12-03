@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -118,7 +119,7 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
 
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "密盒",
+            text = stringResource(R.string.lock_brand),
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = (-0.5).sp,
@@ -126,7 +127,9 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = if (passwordMode) "输入主密码以解锁本地金库" else "验证身份以进入本地金库",
+            text = stringResource(
+                if (passwordMode) R.string.lock_subtitle_password else R.string.lock_subtitle_biometric
+            ),
             fontSize = 14.sp,
             color = c.textSecondary,
             textAlign = TextAlign.Center
@@ -150,14 +153,18 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
                     OutlinedTextField(
                         value = password,
                         onValueChange = vm::setPassword,
-                        placeholder = { Text("主密码", color = c.textTertiary) },
+                        placeholder = {
+                            Text(stringResource(R.string.lock_password_hint), color = c.textTertiary)
+                        },
                         singleLine = true,
                         visualTransformation = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             IconButton(onClick = { showPw = !showPw }) {
                                 Icon(
                                     painter = painterResource(if (showPw) R.drawable.ic_eye_off else R.drawable.ic_eye),
-                                    contentDescription = if (showPw) "隐藏密码" else "显示密码",
+                                    contentDescription = stringResource(
+                                        if (showPw) R.string.common_hide_password else R.string.common_show_password
+                                    ),
                                     tint = if (showPw) c.accent else c.textTertiary,
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -210,7 +217,11 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
 
                     Spacer(Modifier.height(14.dp))
                     BkPrimaryButton(
-                        text = if (throttle > 0) "请等待 ${throttle}s" else "解锁金库",
+                        text = if (throttle > 0) {
+                            stringResource(R.string.lock_wait_seconds, throttle)
+                        } else {
+                            stringResource(R.string.lock_unlock)
+                        },
                         enabled = throttle == 0 && password.isNotEmpty(),
                         busy = busy,
                         onClick = vm::unlockWithPassword
@@ -220,7 +231,7 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
                         Spacer(Modifier.height(10.dp))
                         TextButton(onClick = { vm.setPasswordMode(false) }) {
                             Text(
-                                "使用生物识别解锁",
+                                stringResource(R.string.lock_use_biometric),
                                 color = c.accent,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -249,18 +260,18 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
 
                     if (locked.biometricUsable) {
                         BkPrimaryButton(
-                            text = "验证生物识别",
+                            text = stringResource(R.string.lock_verify_biometric),
                             onClick = { vm.startBiometricUnlock(activity) }
                         )
                         Spacer(Modifier.height(10.dp))
                         BkSecondaryButton(
-                            text = "改用主密码解锁",
+                            text = stringResource(R.string.lock_switch_to_password),
                             height = 48.dp,
                             onClick = { vm.setPasswordMode(true) }
                         )
                     } else {
                         BkPrimaryButton(
-                            text = "使用主密码解锁",
+                            text = stringResource(R.string.lock_use_password),
                             onClick = { vm.setPasswordMode(true) }
                         )
                     }
@@ -279,7 +290,7 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Text(
-                    "检测到系统生物识别变更，请先用主密码解锁以重新绑定。",
+                    stringResource(R.string.lock_keystore_invalidated),
                     fontSize = 12.5.sp,
                     color = c.warn,
                     textAlign = TextAlign.Center,
@@ -301,7 +312,7 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                "端侧 AES-256 加密 · 离线安全存储",
+                stringResource(R.string.lock_security_note),
                 fontSize = 12.sp,
                 color = c.textTertiary
             )

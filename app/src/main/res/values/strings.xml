@@ -1,17 +1,170 @@
 <resources>
-    <string name="app_name">密盒 BoxKey</string>
+    <string name="app_name">BoxKey</string>
 
-    <!-- 桌面快捷方式文案（shortcuts.xml 只能引用 @string/，不能内联） -->
-    <string name="shortcut_scan_totp_short">扫码 2FA</string>
-    <string name="shortcut_scan_totp_long">扫描二维码添加 2FA</string>
-    <string name="shortcut_new_account_short">新建账号</string>
-    <string name="shortcut_new_account_long">新建账号条目</string>
-    <string name="shortcut_pw_gen_short">生成密码</string>
-    <string name="shortcut_pw_gen_long">打开密码生成器</string>
+    <!-- Launcher shortcuts (shortcuts.xml can only reference @string/, never inline text) -->
+    <string name="shortcut_scan_totp_short">Scan 2FA</string>
+    <string name="shortcut_scan_totp_long">Scan a QR code to add 2FA</string>
+    <string name="shortcut_new_account_short">New account</string>
+    <string name="shortcut_new_account_long">Create a new account entry</string>
+    <string name="shortcut_pw_gen_short">Generate password</string>
+    <string name="shortcut_pw_gen_long">Open the password generator</string>
 
-    <!-- 系统自动填充服务在「设置 → 自动填充」列表中的显示名 -->
-    <string name="autofill_service_label">密盒 BoxKey 自动填充</string>
+    <!-- Display name of the autofill service in Settings -> Autofill -->
+    <string name="autofill_service_label">BoxKey Autofill</string>
 
-    <!-- 下拉状态栏快捷磁贴显示名 -->
-    <string name="quick_fill_tile_label">密盒速填</string>
+    <!-- Quick Settings tile label and subtitle -->
+    <string name="quick_fill_tile_label">BoxKey Quick Fill</string>
+    <string name="quick_fill_tile_subtitle">Search &amp; relay copy</string>
+
+    <!-- Common buttons and labels -->
+    <string name="common_cancel">Cancel</string>
+    <string name="common_confirm">Confirm</string>
+    <string name="common_save">Save</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_close">Close</string>
+    <string name="common_back">Back</string>
+    <string name="common_copy">Copy</string>
+    <string name="common_copied">Copied</string>
+    <string name="common_clear">Clear</string>
+    <string name="common_search">Search</string>
+    <string name="common_add">Add</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_done">Done</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_restore">Restore</string>
+    <string name="common_empty">Nothing here yet</string>
+    <string name="common_loading">Loading…</string>
+    <string name="common_ok">OK</string>
+    <string name="common_show_password">Show password</string>
+    <string name="common_hide_password">Hide password</string>
+
+    <!-- Setup screen -->
+    <string name="setup_welcome_title">Welcome to BoxKey</string>
+    <string name="setup_welcome_subtitle">Set a master password to create your encrypted local vault</string>
+    <string name="setup_master_password">Master password</string>
+    <string name="setup_master_password_hint">At least %1$d characters</string>
+    <string name="setup_confirm_password">Confirm master password</string>
+    <string name="setup_requirement_length">At least %1$d characters</string>
+    <string name="setup_requirement_match">Both entries match</string>
+    <string name="setup_biometric_title">Enable biometric unlock</string>
+    <string name="setup_biometric_desc">Unlock quickly with fingerprint or face; the master password stays as fallback</string>
+    <string name="setup_biometric_unavailable">No usable biometric hardware detected on this device</string>
+    <string name="setup_create_vault">Create vault</string>
+    <string name="setup_footer">The master password is the only key to your vault and is never uploaded to any server. Keep it safe and back up regularly in Settings.</string>
+
+    <!-- Lock screen -->
+    <string name="lock_brand">BoxKey</string>
+    <string name="lock_subtitle_password">Enter your master password to unlock the local vault</string>
+    <string name="lock_subtitle_biometric">Verify your identity to open the local vault</string>
+    <string name="lock_password_hint">Enter master password</string>
+    <string name="lock_wait_seconds">Please wait %1$d s</string>
+    <string name="lock_unlock">Unlock vault</string>
+    <string name="lock_use_biometric">Use biometric unlock</string>
+    <string name="lock_verify_biometric">Verify biometrics</string>
+    <string name="lock_switch_to_password">Use master password instead</string>
+    <string name="lock_use_password">Unlock with master password</string>
+    <string name="lock_keystore_invalidated">System biometrics changed. Unlock once with your master password to re-bind.</string>
+    <string name="lock_security_note">On-device AES-256 encryption · Offline secure storage</string>
+
+    <!-- LAN transfer screen -->
+    <string name="lan_title">LAN Workbench</string>
+    <string name="lan_status_running">Encrypted</string>
+    <string name="lan_status_stopped">Not running</string>
+    <string name="lan_badge_encrypted">End-to-end encrypted</string>
+    <string name="lan_address_label">Browser address</string>
+    <string name="lan_copy_address">Copy address</string>
+    <string name="lan_clip_label">LAN workbench address</string>
+    <string name="lan_qr_hint">If the computer can scan QR codes the pairing PIN is filled in automatically; otherwise type the address above</string>
+    <string name="lan_pin_label">6-digit pairing PIN</string>
+    <string name="lan_pin_remaining">%1$s left</string>
+    <string name="lan_pin_locked">Too many wrong PIN attempts (5), locked automatically. Refresh the PIN to unlock.</string>
+    <string name="lan_refresh_pin">Refresh PIN</string>
+    <string name="lan_extend_five_minutes">+5 minutes</string>
+    <string name="lan_pin_notice">The PIN is only shown on this screen; refreshing it immediately disconnects paired computers</string>
+    <string name="lan_section_security">Security &amp; connection</string>
+    <string name="lan_allow_push_title">Allow computers to push new entries to this phone</string>
+    <string name="lan_allow_push_desc_running">When off, the browser can only browse and copy, not write new entries</string>
+    <string name="lan_connected_waiting">Waiting for a browser to connect…</string>
+    <string name="lan_connected_ip">Connected: %1$s</string>
+    <string name="lan_connected_ip_fingerprint">Connected: %1$s · fingerprint %2$s</string>
+    <string name="lan_fingerprint_verified">Fingerprint verified</string>
+    <string name="lan_section_audit">Live activity log</string>
+    <string name="lan_stop_title">Stopping destroys the keys immediately</string>
+    <string name="lan_stop_desc">Closes the LAN port, disconnects paired computers and wipes the in-memory session keys; start again to keep transferring.</string>
+    <string name="lan_stop_button">Stop service and destroy keys</string>
+    <string name="lan_intro_title">Phone ↔ computer over the same Wi-Fi</string>
+    <string name="lan_intro_subtitle">No public server involved</string>
+    <string name="lan_intro_desc">Connect the phone and computer to the same Wi-Fi, open the address in the computer browser and enter the pairing PIN. Everything is encrypted end-to-end on the application layer with ChaCha20 + HMAC-SHA256 and never touches a public cloud.</string>
+    <string name="lan_intro_secure_hint">Packet sniffing only reveals ciphertext; 5 wrong PIN attempts lock the session</string>
+    <string name="lan_section_push">Push permission</string>
+    <string name="lan_allow_push_desc_stopped">The computer browser can write accounts, AI configs and prompts straight into the phone vault</string>
+    <string name="lan_start_button">Start LAN workbench</string>
+    <string name="lan_leave_notice">Leaving this screen stops the service and destroys the session keys immediately</string>
+    <string name="lan_notice_private_wifi">Trusted home or private Wi-Fi only: X25519 forward secrecy already defeats offline decryption of sniffed traffic, but plain HTTP still cannot stop active hijacking on public Wi-Fi. Always compare the security fingerprint below.</string>
+    <string name="lan_approval_title">New device requesting access</string>
+    <string name="lan_approval_pending">Pending</string>
+    <string name="lan_approval_source_ip">Source IP: %1$s</string>
+    <string name="lan_approval_fingerprint_label">Security fingerprint</string>
+    <string name="lan_approval_hint">Make sure the fingerprint shown in the computer browser matches exactly</string>
+    <string name="lan_approval_reject">Reject</string>
+    <string name="lan_approval_approve">Approve</string>
+
+    <!-- Password audit screen -->
+    <string name="audit_title">Password Health</string>
+    <string name="audit_empty_title">No accounts to audit yet</string>
+    <string name="audit_empty_desc">Add an account to scan locally for empty, weak and reused passwords in one tap.</string>
+    <string name="audit_healthy_title">All passwords passed the security check</string>
+    <string name="audit_healthy_desc">No empty, weak or reused passwords found. Keep the one-password-per-site habit.</string>
+    <string name="audit_section_empty">Empty passwords (%1$d)</string>
+    <string name="audit_section_weak">Weak passwords (%1$d)</string>
+    <string name="audit_section_reused">Reused passwords (%1$d groups · %2$d accounts)</string>
+    <string name="audit_pill_no_password">No password</string>
+    <string name="audit_headline_empty">No accounts yet</string>
+    <string name="audit_headline_excellent">Passwords look excellent</string>
+    <string name="audit_headline_good">Good overall, room to harden</string>
+    <string name="audit_headline_warning">Risks found — update soon</string>
+    <string name="audit_headline_danger">High-risk passwords detected</string>
+    <string name="audit_status_no_data">No data</string>
+    <string name="audit_status_excellent">Excellent</string>
+    <string name="audit_status_harden">Harden</string>
+    <string name="audit_status_attention">Needs attention</string>
+    <string name="audit_status_high_risk">High risk</string>
+    <string name="audit_summary">Audited %1$d active accounts · fully on-device and offline</string>
+    <string name="audit_stat_empty">Empty</string>
+    <string name="audit_stat_weak">Weak</string>
+    <string name="audit_stat_reused">Reused</string>
+    <string name="audit_stat_groups">%1$d groups</string>
+    <string name="audit_score_unit">pts</string>
+    <string name="audit_no_username">No username</string>
+    <string name="audit_weak_subtitle">%1$s · about %2$d bit</string>
+    <string name="audit_reuse_warning">These %1$d accounts share the same password — change them one by one</string>
+    <string name="audit_view_detail">View details</string>
+    <string name="audit_reason_too_short">Too short (under 10 characters)</string>
+    <string name="audit_reason_repetitive">Too simple or repetitive</string>
+    <string name="audit_reason_low_entropy">Low complexity</string>
+
+    <!-- Trash screen -->
+    <string name="trash_title">Trash</string>
+    <string name="trash_restore_all">Restore all</string>
+    <string name="trash_clear">Empty trash</string>
+    <string name="trash_empty_title">Trash is empty</string>
+    <string name="trash_empty_desc">Deleted accounts, AI configs, prompts and 2FA entries stay here for %1$d days and can be restored anytime.</string>
+    <string name="trash_retention_notice">Deleted items are kept for %1$d days, then removed permanently.</string>
+    <string name="trash_remaining_days">Auto-delete in %1$d days</string>
+    <string name="trash_expiring_soon">Auto-delete imminent</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_hard_delete">Delete permanently</string>
+    <string name="trash_delete_title">Delete permanently?</string>
+    <string name="trash_delete_message">“%1$s” will be removed from this device forever and cannot be recovered.</string>
+    <string name="trash_clear_title">Empty the trash?</string>
+    <string name="trash_clear_message">All %1$d items in the trash will be deleted permanently. This cannot be undone.</string>
+    <string name="trash_clear_confirm">Delete everything</string>
+    <string name="trash_feedback_restored">Restored “%1$s”</string>
+    <string name="trash_feedback_restored_all">Restored all %1$d items</string>
+    <string name="trash_feedback_deleted">Permanently deleted “%1$s”</string>
+    <string name="trash_feedback_emptied">Trash emptied</string>
+    <string name="trash_type_account">Account</string>
+    <string name="trash_type_ai">AI config</string>
+    <string name="trash_type_prompt">Prompt</string>
+    <string name="trash_type_totp">2FA</string>
 </resources>

@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavController
+import com.boxkey.vault.R
 import com.boxkey.vault.data.TrashItem
 import com.boxkey.vault.data.TrashItemType
 import com.boxkey.vault.data.TrashPolicy
@@ -76,14 +78,27 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/**
+ * 一次性操作反馈。
+ *
+ * ViewModel 里不持有 Context，也不缓存已本地化的字符串：只记录「发生了什么」，
+ * 由 UI 在渲染时用当前界面语言解析成文案，避免语言切换后残留旧语言的 Snackbar。
+ */
+sealed interface TrashFeedback {
+    data class Restored(val title: String) : TrashFeedback
+    data class RestoredAll(val count: Int) : TrashFeedback
+    data class Deleted(val title: String) : TrashFeedback
+    data object Emptied : TrashFeedback
+}
+
 /** 回收站：四类软删除条目的统一恢复 / 彻底删除入口。 */
 class TrashViewModel(private val trash: TrashRepository) : ViewModel() {
 
     val items: StateFlow<List<TrashItem>> = trash.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _feedback = MutableStateFlow<String?>(null)
-    val feedback: StateFlow<String?> = _feedback.asStateFlow()
+    private val _feedback = MutableStateFlow<TrashFeedback?>(null)
+    val feedback: StateFlow<TrashFeedback?> = _feedback.asStateFlow()
 
     fun clearFeedback() {
         _feedback.value = null
@@ -92,7 +107,7 @@ class TrashViewModel(private val trash: TrashRepository) : ViewModel() {
     fun restore(item: TrashItem) {
         viewModelScope.launch {
             trash.restore(item.type, item.id)
-            _feedback.value = "已恢复「${item.title}」"
+            _feedback.value = TrashFeedback.Restored(item.title)
         }
     }
 
@@ -101,21 +116,21 @@ class TrashViewModel(private val trash: TrashRepository) : ViewModel() {
         if (count == 0) return
         viewModelScope.launch {
             trash.restoreAll()
-            _feedback.value = "已恢复全部 $count 项"
+            _feedback.value = TrashFeedback.RestoredAll(count)
         }
     }
 
     fun hardDelete(item: TrashItem) {
         viewModelScope.launch {
             trash.hardDelete(item.type, item.id)
-            _feedback.value = "已彻底删除「${item.title}」"
+            _feedback.value = TrashFeedback.Deleted(item.title)
         }
     }
 
     fun emptyTrash() {
         viewModelScope.launch {
             trash.emptyTrash()
-            _feedback.value = "已清空回收站"
+            _feedback.value = TrashFeedback.Emptied
         }
     }
 
@@ -147,11 +162,20 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
         }
     }
 
-    LaunchedEffect(feedback) {
-        feedback?.let {
-            snackbar.showSnackbar(it)
-            vm.clearFeedback()
-        }
+    // 文案在组合期解析（stringResource 不可在 LaunchedEffect 的挂起块里调用），
+    // 语言切换后下一条反馈自动使用新语言。
+    val feedbackMessage: String? = when (val pending = feedback) {
+        null -> null
+        is TrashFeedback.Restored -> stringResource(R.string.trash_feedback_restored, pending.title)
+        is TrashFeedback.RestoredAll -> stringResource(R.string.trash_feedback_restored_all, pending.count)
+        is TrashFeedback.Deleted -> stringResource(R.string.trash_feedback_deleted, pending.title)
+        TrashFeedback.Emptied -> stringResource(R.string.trash_feedback_emptied)
+    }
+
+    LaunchedEffect(feedback, feedbackMessage) {
+        val message = feedbackMessage ?: return@LaunchedEffect
+        snackbar.showSnackbar(message)
+        vm.clearFeedback()
     }
 
     Scaffold(
@@ -164,7 +188,7 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.common_back),
                             tint = c.textPrimary
                         )
                     }
@@ -172,7 +196,7 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "回收站",
+                            stringResource(R.string.trash_title),
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.4).sp,
@@ -208,7 +232,7 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                 actions = {
                     if (trashItems.isNotEmpty()) {
                         Text(
-                            "全部恢复",
+                            stringResource(R.string.trash_restore_all),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = c.accent,
@@ -218,7 +242,7 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                                 .padding(horizontal = 8.dp, vertical = 8.dp)
                         )
                         Text(
-                            "清空",
+                            stringResource(R.string.trash_clear),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = c.danger,
@@ -242,8 +266,8 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
             if (trashItems.isEmpty()) {
                 BkEmpty(
                     icon = Icons.Filled.Delete,
-                    title = "回收站为空",
-                    desc = "删除的账号、AI 配置、提示词与 2FA 会在此保留 ${TrashPolicy.RETENTION_DAYS} 天，期间随时可一键恢复。"
+                    title = stringResource(R.string.trash_empty_title),
+                    desc = stringResource(R.string.trash_empty_desc, TrashPolicy.RETENTION_DAYS)
                 )
             } else {
                 LazyColumn(
@@ -268,7 +292,7 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                "已删除的条目保留 ${TrashPolicy.RETENTION_DAYS} 天，到期将自动彻底清除。",
+                                stringResource(R.string.trash_retention_notice, TrashPolicy.RETENTION_DAYS),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = c.warn
@@ -310,7 +334,7 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                                         )
                                         Spacer(Modifier.width(6.dp))
                                         BkPill(
-                                            item.type.label,
+                                            stringResource(item.type.labelRes()),
                                             style = when (item.type) {
                                                 TrashItemType.ACCOUNT -> PillStyle.BRAND
                                                 TrashItemType.AI -> PillStyle.OK
@@ -331,7 +355,11 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                                     }
                                     val days = TrashPolicy.remainingDays(item.deletedAt, nowMs)
                                     Text(
-                                        if (days <= 0) "即将自动清除" else "剩余 $days 天自动清除",
+                                        if (days <= 0) {
+                                            stringResource(R.string.trash_expiring_soon)
+                                        } else {
+                                            stringResource(R.string.trash_remaining_days, days)
+                                        },
                                         fontSize = 11.5.sp,
                                         color = if (days <= 5) c.danger else c.textTertiary
                                     )
@@ -347,7 +375,7 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
                                     Text(
-                                        "恢复",
+                                        stringResource(R.string.trash_restore),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = c.accent
@@ -366,7 +394,7 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                                 ) {
                                     Icon(
                                         Icons.Filled.Delete,
-                                        contentDescription = "彻底删除",
+                                        contentDescription = stringResource(R.string.trash_hard_delete),
                                         tint = c.danger,
                                         modifier = Modifier.size(17.dp)
                                     )
@@ -384,11 +412,15 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
             onDismissRequest = { pendingHardDelete = null },
             containerColor = c.surface,
             title = {
-                Text("彻底删除？", fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                Text(
+                    stringResource(R.string.trash_delete_title),
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary
+                )
             },
             text = {
                 Text(
-                    "「${target.title}」将从本机永久移除，无法恢复。",
+                    stringResource(R.string.trash_delete_message, target.title),
                     color = c.textSecondary
                 )
             },
@@ -397,12 +429,16 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                     vm.hardDelete(target)
                     pendingHardDelete = null
                 }) {
-                    Text("彻底删除", color = c.danger, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        stringResource(R.string.trash_hard_delete),
+                        color = c.danger,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             },
             dismissButton = {
                 TextButton({ pendingHardDelete = null }) {
-                    Text("取消", color = c.textSecondary)
+                    Text(stringResource(R.string.common_cancel), color = c.textSecondary)
                 }
             }
         )
@@ -413,11 +449,15 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
             onDismissRequest = { showEmptyConfirm = false },
             containerColor = c.surface,
             title = {
-                Text("清空回收站？", fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                Text(
+                    stringResource(R.string.trash_clear_title),
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary
+                )
             },
             text = {
                 Text(
-                    "将永久清除回收站内的全部 ${trashItems.size} 项数据，此操作无法撤销。",
+                    stringResource(R.string.trash_clear_message, trashItems.size),
                     color = c.textSecondary
                 )
             },
@@ -426,14 +466,26 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                     vm.emptyTrash()
                     showEmptyConfirm = false
                 }) {
-                    Text("全部彻底删除", color = c.danger, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        stringResource(R.string.trash_clear_confirm),
+                        color = c.danger,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             },
             dismissButton = {
                 TextButton({ showEmptyConfirm = false }) {
-                    Text("取消", color = c.textSecondary)
+                    Text(stringResource(R.string.common_cancel), color = c.textSecondary)
                 }
             }
         )
     }
+}
+
+/** 回收站条目类型的资源映射：枚举保持纯 JVM，不持有任何本地化文案。 */
+private fun TrashItemType.labelRes(): Int = when (this) {
+    TrashItemType.ACCOUNT -> R.string.trash_type_account
+    TrashItemType.AI -> R.string.trash_type_ai
+    TrashItemType.PROMPT -> R.string.trash_type_prompt
+    TrashItemType.TOTP -> R.string.trash_type_totp
 }

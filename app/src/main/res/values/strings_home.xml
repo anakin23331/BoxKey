@@ -1,0 +1,185 @@
+<resources>
+    <!--
+      Home screen & navigation shell strings (English default).
+
+      Every key in this file MUST start with the "home_" prefix so it can never
+      collide with keys declared in values/strings.xml or any other strings*.xml.
+      Placeholders are strictly positional (%1$s / %1$d / %2$s) and must stay in
+      sync with values-zh/strings_home.xml.
+    -->
+
+    <!-- Top bar: section titles & bottom navigation tabs -->
+    <string name="home_section_accounts">Accounts</string>
+    <string name="home_section_ai">AI configs</string>
+    <string name="home_section_prompts">Prompts</string>
+    <string name="home_section_totp">2FA codes</string>
+    <string name="home_tab_accounts">Accounts</string>
+    <string name="home_tab_ai">AI</string>
+    <string name="home_tab_prompts">Prompts</string>
+    <string name="home_tab_totp">2FA</string>
+
+    <!-- Top bar: icon actions -->
+    <string name="home_cd_trash">Trash</string>
+    <string name="home_cd_trash_count">Trash (%1$d items)</string>
+    <string name="home_cd_lock_now">Lock now</string>
+    <string name="home_cd_settings">Settings</string>
+    <string name="home_lan_workbench">Workbench</string>
+    <string name="home_lan_running">Active</string>
+
+    <!-- Search field & group filter row -->
+    <string name="home_search_placeholder">Search names, accounts, models or pinyin initials (e.g. zfb)</string>
+    <string name="home_group_all">All</string>
+    <string name="home_group_ungrouped">Ungrouped</string>
+    <string name="home_reset_filters">Clear filters</string>
+
+    <!-- Group scope display names (used inside group / batch / trash sentences) -->
+    <string name="home_group_scope_accounts">Accounts</string>
+    <string name="home_group_scope_ai">AI configs</string>
+    <string name="home_group_scope_prompts">Prompts</string>
+    <string name="home_group_scope_totp">2FA</string>
+
+    <!-- Undo snackbar for a soft delete -->
+    <string name="home_undo">Undo</string>
+
+    <!-- Overdue auto-backup banner -->
+    <string name="home_backup_overdue_title">Auto backup has not run for over 7 days</string>
+    <string name="home_backup_overdue_desc">Biometric unlock can\'t trigger a backup — tap “Back up now” in Settings to run one manually</string>
+    <string name="home_backup_overdue_action">Back up now</string>
+    <string name="home_cd_dismiss_backup">Dismiss backup reminder</string>
+
+    <!-- Floating action button -->
+    <string name="home_cd_add">Add</string>
+    <string name="home_fab_new_account">New account</string>
+    <string name="home_fab_new_ai">New config</string>
+    <string name="home_fab_new_prompt">New prompt</string>
+    <string name="home_fab_scan_add">Scan to add</string>
+    <string name="home_cd_add_totp_manual">Add 2FA manually</string>
+
+    <!-- Quick password generator launched from a launcher shortcut -->
+    <string name="home_clip_generated_password">Generated password</string>
+    <string name="home_feedback_generated_password">Generated password copied</string>
+
+    <!-- Tag filter trigger & sheet -->
+    <string name="home_tag_chip"># Tag</string>
+    <string name="home_cd_clear_tag">Clear tag</string>
+    <string name="home_tag_filter_title">Filter by tag</string>
+    <string name="home_tag_manage_title">Manage tags</string>
+    <string name="home_tag_clear">Clear</string>
+    <string name="home_tag_manage">Manage</string>
+    <string name="home_tag_all">All tags</string>
+    <string name="home_tag_empty">No tags yet</string>
+    <string name="home_tag_rename">Rename</string>
+    <string name="home_tag_manage_hint">Tags only group entries — renaming or deleting one never touches the entries themselves.</string>
+    <string name="home_tag_rename_title">Rename tag</string>
+    <string name="home_tag_name_placeholder">Tag name</string>
+    <string name="home_tag_duplicate">A tag with this name already exists</string>
+    <string name="home_tag_delete_title">Delete tag “# %1$s”?</string>
+    <string name="home_tag_delete_desc">Only removes this tag from every entry; the entries themselves are kept.</string>
+
+    <!-- Group toolbar dropdown: sort / manage groups / batch select / audit -->
+    <string name="home_sort_menu_header">Sort (pinned first)</string>
+    <string name="home_sort_recent">Recently used</string>
+    <string name="home_sort_name_asc">Name A–Z</string>
+    <string name="home_sort_updated">Recently updated</string>
+    <string name="home_cd_selected">Selected</string>
+    <string name="home_group_manage">Manage groups</string>
+    <string name="home_group_new">New group</string>
+    <string name="home_group_count">%1$d groups · rename and drag to reorder</string>
+    <string name="home_group_create_hint">Group entries clearly</string>
+    <string name="home_batch_select">Select multiple</string>
+    <string name="home_audit_title">Password health check</string>
+    <string name="home_audit_desc">Scan weak, empty and reused passwords on-device</string>
+
+    <!-- Multi-select top bar & batch action bar -->
+    <string name="home_cd_exit_selection">Exit selection</string>
+    <string name="home_selection_count">%1$d selected</string>
+    <string name="home_select_all">Select all</string>
+    <string name="home_deselect_all">Deselect all</string>
+    <string name="home_batch_move">Move to group (%1$d)</string>
+    <string name="home_batch_pick_hint">Select entries first</string>
+
+    <!-- Long-press entry action sheet -->
+    <string name="home_action_pin">Pin to top</string>
+    <string name="home_action_unpin">Unpin</string>
+    <string name="home_action_move_group">Move to group</string>
+    <string name="home_action_enter_batch">Enter batch selection</string>
+    <string name="home_action_duplicate">Duplicate</string>
+    <string name="home_action_export_qr">Export QR code</string>
+
+    <!-- Delete confirmations -->
+    <string name="home_trash_dialog_title">Move to trash?</string>
+    <string name="home_batch_delete_message">%1$d selected entries (%2$s) will be moved to the trash and kept for 30 days, restorable at any time.</string>
+    <string name="home_batch_delete_totp_note">Platform-side two-factor bindings are not affected.</string>
+    <string name="home_batch_delete_confirm">Move to trash (%1$d)</string>
+    <string name="home_delete_message">“%1$s” will be moved to the trash and kept for 30 days. Restore it from the trash entry on the home top bar or in Settings.</string>
+    <string name="home_trash_move">Move to trash</string>
+
+    <!-- 2FA card -->
+    <string name="home_totp_tap_to_copy">Tap to copy the code</string>
+    <string name="home_totp_untitled">Untitled 2FA</string>
+    <string name="home_totp_next_code">Next code</string>
+    <string name="home_totp_next_copied">Next code copied</string>
+    <string name="home_cd_copy_code">Copy code</string>
+    <string name="home_cd_more_actions">More actions</string>
+
+    <!-- Account card -->
+    <string name="home_account_no_username">No username</string>
+    <string name="home_cd_copy_password">Copy password</string>
+    <string name="home_clip_password">Password</string>
+
+    <!-- AI config card -->
+    <string name="home_ai_status_ok">Available</string>
+    <string name="home_cd_copy_first_key">Copy the first API key</string>
+    <string name="home_clip_api_key">API Key</string>
+
+    <!-- Prompt card: type pills & fallback subtitles -->
+    <string name="home_prompt_type_image">Image gen</string>
+    <string name="home_prompt_type_custom">Custom</string>
+    <string name="home_prompt_type_regular">Regular</string>
+    <string name="home_prompt_sub_image">Image generation prompt</string>
+    <string name="home_prompt_sub_image_refs">Image generation prompt · %1$d reference images</string>
+    <string name="home_prompt_sub_custom">%1$d fields</string>
+    <string name="home_prompt_sub_custom_refs">%1$d fields · %2$d reference images</string>
+    <string name="home_prompt_sub_regular">%1$d prompts</string>
+    <string name="home_prompt_subtitle_image">Image generation prompt</string>
+    <string name="home_prompt_subtitle_custom">Custom prompt</string>
+    <string name="home_prompt_subtitle_regular">Regular prompt</string>
+
+    <!-- Global search: scope pills, section headers & empty states -->
+    <string name="home_scope_all">All</string>
+    <string name="home_scope_accounts">Accounts</string>
+    <string name="home_scope_ai">AI</string>
+    <string name="home_scope_prompts">Prompts</string>
+    <string name="home_scope_totp">2FA</string>
+    <string name="home_scope_all_count">All (%1$d)</string>
+    <string name="home_search_empty_title">No matches found</string>
+    <string name="home_search_scope_empty_title">No matches in “%1$s”</string>
+    <string name="home_search_empty_desc">Search names, accounts, models and pinyin initials (e.g. zfb / txy / ds) and try another keyword.</string>
+    <string name="home_search_scope_empty_desc">Other categories still have matches — switch back to “All” to see everything.</string>
+    <string name="home_search_clear">Clear search</string>
+    <string name="home_search_view_all">View all (%1$d)</string>
+    <string name="home_search_section_accounts">Accounts · %1$d</string>
+    <string name="home_search_section_ai">AI configs · %1$d</string>
+    <string name="home_search_section_prompts">Prompts · %1$d</string>
+    <string name="home_search_section_totp">2FA · %1$d</string>
+    <string name="home_search_other_matches">Matches in other categories</string>
+    <string name="home_search_view_scope">View %1$s (%2$d)</string>
+    <string name="home_clip_code">Verification code</string>
+
+    <!-- Empty states for the four tab lists -->
+    <string name="home_empty_accounts_title">No accounts yet</string>
+    <string name="home_empty_accounts_filtered">No matching accounts</string>
+    <string name="home_empty_accounts_desc">Collect the website accounts and passwords scattered everywhere into one encrypted local vault, ready whenever you need them.</string>
+    <string name="home_empty_ai_title">No AI configs yet</string>
+    <string name="home_empty_ai_filtered">No matching configs</string>
+    <string name="home_empty_ai_desc">Manage API keys, BaseURLs and model IDs for every platform in one place, with one-tap connectivity tests.</string>
+    <string name="home_empty_prompts_title">No prompts yet</string>
+    <string name="home_empty_prompts_filtered">No matching prompts</string>
+    <string name="home_empty_prompts_desc">Save your go-to chat templates, image prompts and reference images for instant reuse.</string>
+    <string name="home_empty_totp_title">No 2FA entries yet</string>
+    <string name="home_empty_totp_filtered">No matching 2FA</string>
+    <string name="home_empty_totp_desc">Scan a site\'s two-factor QR code to generate 6-digit codes offline in real time; tap to copy.</string>
+    <string name="home_empty_filtered_desc">Try another keyword, or clear the current filters to see every entry.</string>
+    <string name="home_totp_scan_qr">Scan QR code</string>
+    <string name="home_totp_manual_input">Enter manually</string>
+</resources>

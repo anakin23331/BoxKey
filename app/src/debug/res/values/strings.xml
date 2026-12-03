@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">密盒 Debug</string>
-    <string name="autofill_service_label">密盒 BoxKey Debug 自动填充</string>
-    <string name="quick_fill_tile_label">密盒速填 Debug</string>
+    <string name="app_name">BoxKey Debug</string>
+    <string name="autofill_service_label">BoxKey Debug Autofill</string>
+    <string name="quick_fill_tile_label">BoxKey Quick Fill Debug</string>
 </resources>

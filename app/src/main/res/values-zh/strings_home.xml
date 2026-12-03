@@ -1,0 +1,184 @@
+<resources>
+    <!--
+      首页与导航外壳文案（简体中文）。
+
+      本文件中的每个 key 都必须以 "home_" 前缀开头，确保与 values/strings.xml
+      及其他 strings*.xml 完全不会重名。占位符严格使用位置参数（%1$s / %1$d / %2$s），
+      必须与 values/strings_home.xml 保持 1:1 一致。
+    -->
+
+    <!-- 顶栏标题与底部导航 -->
+    <string name="home_section_accounts">账号</string>
+    <string name="home_section_ai">AI 配置</string>
+    <string name="home_section_prompts">提示词</string>
+    <string name="home_section_totp">2FA 验证</string>
+    <string name="home_tab_accounts">账号</string>
+    <string name="home_tab_ai">AI</string>
+    <string name="home_tab_prompts">提示词</string>
+    <string name="home_tab_totp">2FA</string>
+
+    <!-- 顶栏图标操作 -->
+    <string name="home_cd_trash">回收站</string>
+    <string name="home_cd_trash_count">回收站（%1$d 项）</string>
+    <string name="home_cd_lock_now">立即锁定</string>
+    <string name="home_cd_settings">设置</string>
+    <string name="home_lan_workbench">工作台</string>
+    <string name="home_lan_running">运行中</string>
+
+    <!-- 搜索栏与分组筛选栏 -->
+    <string name="home_search_placeholder">搜索名称、账号、模型或拼音首字母（如 zfb）</string>
+    <string name="home_group_all">全部</string>
+    <string name="home_group_ungrouped">未分组</string>
+    <string name="home_reset_filters">清除筛选条件</string>
+
+    <!-- 分组域展示名（用于分组 / 批量 / 回收站等句式） -->
+    <string name="home_group_scope_accounts">账号</string>
+    <string name="home_group_scope_ai">AI 配置</string>
+    <string name="home_group_scope_prompts">提示词</string>
+    <string name="home_group_scope_totp">2FA</string>
+
+    <!-- 软删除后的撤销 Snackbar -->
+    <string name="home_undo">撤销</string>
+
+    <!-- 自动备份逾期提醒 -->
+    <string name="home_backup_overdue_title">自动备份已超过 7 天未更新</string>
+    <string name="home_backup_overdue_desc">生物识别解锁无法自动触发备份，点「去备份」到设置手动执行</string>
+    <string name="home_backup_overdue_action">去备份</string>
+    <string name="home_cd_dismiss_backup">收起备份提醒</string>
+
+    <!-- 悬浮操作按钮 -->
+    <string name="home_cd_add">新增</string>
+    <string name="home_fab_new_account">新建账号</string>
+    <string name="home_fab_new_ai">新建配置</string>
+    <string name="home_fab_new_prompt">新建提示词</string>
+    <string name="home_fab_scan_add">扫码添加</string>
+    <string name="home_cd_add_totp_manual">手动添加 2FA</string>
+
+    <!-- 桌面快捷方式直达的密码生成器 -->
+    <string name="home_clip_generated_password">生成的密码</string>
+    <string name="home_feedback_generated_password">已复制生成的密码</string>
+
+    <!-- 标签筛选触发器与面板 -->
+    <string name="home_tag_chip"># 标签</string>
+    <string name="home_cd_clear_tag">清除标签</string>
+    <string name="home_tag_filter_title">按标签筛选</string>
+    <string name="home_tag_manage_title">管理标签</string>
+    <string name="home_tag_clear">清除</string>
+    <string name="home_tag_manage">管理</string>
+    <string name="home_tag_all">全部标签</string>
+    <string name="home_tag_empty">暂无标签</string>
+    <string name="home_tag_rename">重命名</string>
+    <string name="home_tag_manage_hint">标签只用于分类，重命名或删除都不会动到任何条目本身。</string>
+    <string name="home_tag_rename_title">重命名标签</string>
+    <string name="home_tag_name_placeholder">标签名称</string>
+    <string name="home_tag_duplicate">已存在同名标签</string>
+    <string name="home_tag_delete_title">删除标签「# %1$s」？</string>
+    <string name="home_tag_delete_desc">仅从各条目移除该标签，不删除条目本身。</string>
+
+    <!-- 分组工具下拉：排序 / 管理分组 / 批量选择 / 安全体检 -->
+    <string name="home_sort_menu_header">排序方式（置顶优先）</string>
+    <string name="home_sort_recent">最近使用</string>
+    <string name="home_sort_name_asc">名称 A–Z</string>
+    <string name="home_sort_updated">最近更新</string>
+    <string name="home_cd_selected">已选中</string>
+    <string name="home_group_manage">管理分组</string>
+    <string name="home_group_new">新建分组</string>
+    <string name="home_group_count">共 %1$d 个 · 重命名与拖拽排序</string>
+    <string name="home_group_create_hint">用分组清晰归类条目</string>
+    <string name="home_batch_select">批量选择</string>
+    <string name="home_audit_title">密码安全体检</string>
+    <string name="home_audit_desc">本地扫描弱密码、空密码与复用</string>
+
+    <!-- 多选态顶栏与批量操作栏 -->
+    <string name="home_cd_exit_selection">退出多选</string>
+    <string name="home_selection_count">已选 %1$d 项</string>
+    <string name="home_select_all">全选</string>
+    <string name="home_deselect_all">取消全选</string>
+    <string name="home_batch_move">移至分组（%1$d）</string>
+    <string name="home_batch_pick_hint">请勾选条目</string>
+
+    <!-- 条目长按操作面板 -->
+    <string name="home_action_pin">置顶</string>
+    <string name="home_action_unpin">取消置顶</string>
+    <string name="home_action_move_group">移至分组</string>
+    <string name="home_action_enter_batch">进入批量选择</string>
+    <string name="home_action_duplicate">复制一份</string>
+    <string name="home_action_export_qr">导出二维码</string>
+
+    <!-- 删除二次确认 -->
+    <string name="home_trash_dialog_title">移入回收站？</string>
+    <string name="home_batch_delete_message">已选的 %1$d 项%2$s将移入回收站保留 30 天，期间可随时恢复。</string>
+    <string name="home_batch_delete_totp_note">平台侧的两步验证绑定不受影响。</string>
+    <string name="home_batch_delete_confirm">移入回收站（%1$d）</string>
+    <string name="home_delete_message">「%1$s」将移入回收站保留 30 天，期间可在首页顶栏或设置中的「回收站」恢复。</string>
+    <string name="home_trash_move">移入回收站</string>
+
+    <!-- 2FA 卡片 -->
+    <string name="home_totp_tap_to_copy">点击复制验证码</string>
+    <string name="home_totp_untitled">未命名 2FA</string>
+    <string name="home_totp_next_code">下一码</string>
+    <string name="home_totp_next_copied">已复制下一码</string>
+    <string name="home_cd_copy_code">复制验证码</string>
+    <string name="home_cd_more_actions">更多操作</string>
+
+    <!-- 账号卡片 -->
+    <string name="home_account_no_username">未填写用户名</string>
+    <string name="home_cd_copy_password">复制密码</string>
+    <string name="home_clip_password">密码</string>
+
+    <!-- AI 配置卡片 -->
+    <string name="home_ai_status_ok">可用</string>
+    <string name="home_cd_copy_first_key">复制首个 API Key</string>
+    <string name="home_clip_api_key">API Key</string>
+
+    <!-- 提示词卡片：类型胶囊与兜底副标题 -->
+    <string name="home_prompt_type_image">生图</string>
+    <string name="home_prompt_type_custom">自定义</string>
+    <string name="home_prompt_type_regular">常规</string>
+    <string name="home_prompt_sub_image">生图提示词</string>
+    <string name="home_prompt_sub_image_refs">生图提示词 · %1$d 张参考图</string>
+    <string name="home_prompt_sub_custom">%1$d 个字段</string>
+    <string name="home_prompt_sub_custom_refs">%1$d 个字段 · %2$d 张参考图</string>
+    <string name="home_prompt_sub_regular">%1$d 条提示词</string>
+    <string name="home_prompt_subtitle_image">生图提示词</string>
+    <string name="home_prompt_subtitle_custom">自定义提示词</string>
+    <string name="home_prompt_subtitle_regular">常规提示词</string>
+
+    <!-- 全局搜索：分类胶囊、分区头与空态 -->
+    <string name="home_scope_all">全部</string>
+    <string name="home_scope_accounts">账号</string>
+    <string name="home_scope_ai">AI</string>
+    <string name="home_scope_prompts">提示词</string>
+    <string name="home_scope_totp">2FA</string>
+    <string name="home_scope_all_count">全部（%1$d）</string>
+    <string name="home_search_empty_title">未找到匹配条目</string>
+    <string name="home_search_scope_empty_title">「%1$s」下没有匹配</string>
+    <string name="home_search_empty_desc">支持名称、账号、模型与拼音首字母（如 zfb / txy / ds），换个关键词试试。</string>
+    <string name="home_search_scope_empty_desc">其他分类里还有命中结果，切回「全部」可以一次看全。</string>
+    <string name="home_search_clear">清空搜索</string>
+    <string name="home_search_view_all">查看全部（%1$d）</string>
+    <string name="home_search_section_accounts">账号 · %1$d</string>
+    <string name="home_search_section_ai">AI 配置 · %1$d</string>
+    <string name="home_search_section_prompts">提示词 · %1$d</string>
+    <string name="home_search_section_totp">2FA · %1$d</string>
+    <string name="home_search_other_matches">其他分类有匹配结果</string>
+    <string name="home_search_view_scope">查看 %1$s（%2$d）</string>
+    <string name="home_clip_code">验证码</string>
+
+    <!-- 四个 Tab 列表的空态 -->
+    <string name="home_empty_accounts_title">还没有账号</string>
+    <string name="home_empty_accounts_filtered">没有匹配的账号</string>
+    <string name="home_empty_accounts_desc">将散落各处的网站账号与密码收进本地加密金库，随查随用。</string>
+    <string name="home_empty_ai_title">还没有 AI 配置</string>
+    <string name="home_empty_ai_filtered">没有匹配的配置</string>
+    <string name="home_empty_ai_desc">集中管理各平台 API Key、BaseURL 与模型 ID，并支持一键连通性测试。</string>
+    <string name="home_empty_prompts_title">还没有提示词</string>
+    <string name="home_empty_prompts_filtered">没有匹配的提示词</string>
+    <string name="home_empty_prompts_desc">收藏常用的对话模板、生图咒语与参考图，随时取用。</string>
+    <string name="home_empty_totp_title">还没有 2FA 验证</string>
+    <string name="home_empty_totp_filtered">没有匹配的 2FA</string>
+    <string name="home_empty_totp_desc">扫描网站两步验证二维码，离线实时生成 6 位动态码，点击即复制。</string>
+    <string name="home_empty_filtered_desc">换个关键词，或清除当前筛选条件查看全部条目。</string>
+    <string name="home_totp_scan_qr">扫描二维码</string>
+    <string name="home_totp_manual_input">手动输入</string>
+</resources>

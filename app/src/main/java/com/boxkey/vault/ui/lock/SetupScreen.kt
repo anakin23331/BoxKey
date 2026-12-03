@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,6 +62,9 @@ import com.boxkey.vault.ui.components.BkGroupCard
 import com.boxkey.vault.ui.components.BkPrimaryButton
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+
+/** 主密码最小长度，与 [LockViewModel] 的校验保持一致，仅用于界面提示文案。 */
+private const val MIN_PASSWORD_LENGTH = 8
 
 /** 首次启动：设置主密码（必设，≥8 位），可选启用生物识别。 */
 @Composable
@@ -76,7 +80,7 @@ fun SetupScreen(vm: LockViewModel) {
     var show1 by remember { mutableStateOf(false) }
     var show2 by remember { mutableStateOf(false) }
 
-    val lenOk = pw1.length >= 8
+    val lenOk = pw1.length >= MIN_PASSWORD_LENGTH
     val matchOk = pw2.isNotEmpty() && pw1 == pw2
 
     Column(
@@ -102,10 +106,15 @@ fun SetupScreen(vm: LockViewModel) {
         }
 
         Spacer(Modifier.height(18.dp))
-        Text("欢迎使用密盒", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.textPrimary)
+        Text(
+            stringResource(R.string.setup_welcome_title),
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            color = c.textPrimary
+        )
         Spacer(Modifier.height(6.dp))
         Text(
-            "设置一个主密码来创建你的本地加密金库",
+            stringResource(R.string.setup_welcome_subtitle),
             fontSize = 14.sp,
             color = c.textSecondary,
             textAlign = TextAlign.Center
@@ -118,15 +127,22 @@ fun SetupScreen(vm: LockViewModel) {
                 OutlinedTextField(
                     value = pw1,
                     onValueChange = vm::setSetupPw1,
-                    label = { Text("主密码") },
-                    placeholder = { Text("至少 8 位字符", color = c.textTertiary) },
+                    label = { Text(stringResource(R.string.setup_master_password)) },
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.setup_master_password_hint, MIN_PASSWORD_LENGTH),
+                            color = c.textTertiary
+                        )
+                    },
                     singleLine = true,
                     visualTransformation = if (show1) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { show1 = !show1 }) {
                             Icon(
                                 painter = painterResource(if (show1) R.drawable.ic_eye_off else R.drawable.ic_eye),
-                                contentDescription = if (show1) "隐藏" else "显示",
+                                contentDescription = stringResource(
+                                    if (show1) R.string.common_hide_password else R.string.common_show_password
+                                ),
                                 tint = if (show1) c.accent else c.textTertiary,
                                 modifier = Modifier.size(19.dp)
                             )
@@ -148,14 +164,16 @@ fun SetupScreen(vm: LockViewModel) {
                 OutlinedTextField(
                     value = pw2,
                     onValueChange = vm::setSetupPw2,
-                    label = { Text("确认主密码") },
+                    label = { Text(stringResource(R.string.setup_confirm_password)) },
                     singleLine = true,
                     visualTransformation = if (show2) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { show2 = !show2 }) {
                             Icon(
                                 painter = painterResource(if (show2) R.drawable.ic_eye_off else R.drawable.ic_eye),
-                                contentDescription = if (show2) "隐藏" else "显示",
+                                contentDescription = stringResource(
+                                    if (show2) R.string.common_hide_password else R.string.common_show_password
+                                ),
                                 tint = if (show2) c.accent else c.textTertiary,
                                 modifier = Modifier.size(19.dp)
                             )
@@ -176,8 +194,11 @@ fun SetupScreen(vm: LockViewModel) {
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    RequirementHint("至少 8 位", lenOk)
-                    RequirementHint("两次输入一致", matchOk)
+                    RequirementHint(
+                        stringResource(R.string.setup_requirement_length, MIN_PASSWORD_LENGTH),
+                        lenOk
+                    )
+                    RequirementHint(stringResource(R.string.setup_requirement_match), matchOk)
                 }
             }
         }
@@ -192,9 +213,20 @@ fun SetupScreen(vm: LockViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("启用生物识别解锁", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.textPrimary)
                     Text(
-                        if (capable) "支持指纹/面容快速解锁，主密码作为兜底" else "当前设备未检测到可用生物识别",
+                        stringResource(R.string.setup_biometric_title),
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = c.textPrimary
+                    )
+                    Text(
+                        stringResource(
+                            if (capable) {
+                                R.string.setup_biometric_desc
+                            } else {
+                                R.string.setup_biometric_unavailable
+                            }
+                        ),
                         fontSize = 12.sp,
                         color = c.textSecondary
                     )
@@ -225,7 +257,7 @@ fun SetupScreen(vm: LockViewModel) {
 
         Spacer(Modifier.height(20.dp))
         BkPrimaryButton(
-            text = "创建金库",
+            text = stringResource(R.string.setup_create_vault),
             enabled = lenOk && matchOk,
             busy = busy,
             onClick = vm::submitSetup
@@ -233,7 +265,7 @@ fun SetupScreen(vm: LockViewModel) {
 
         Spacer(Modifier.height(20.dp))
         Text(
-            "主密码是解锁金库的唯一钥匙，不会上传至任何服务器。请务必妥善保管，并定期在设置中备份。",
+            stringResource(R.string.setup_footer),
             fontSize = 12.sp,
             color = c.textTertiary,
             lineHeight = 18.sp,

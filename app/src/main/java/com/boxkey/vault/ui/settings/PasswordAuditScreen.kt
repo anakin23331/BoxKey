@@ -47,12 +47,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.boxkey.vault.R
 import com.boxkey.vault.crypto.PasswordAudit
 import com.boxkey.vault.crypto.PasswordAuditReport
 import com.boxkey.vault.crypto.ReusedPasswordGroup
@@ -94,14 +96,14 @@ fun PasswordAuditScreen(vault: VaultSession, nav: NavController) {
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.common_back),
                             tint = c.textPrimary
                         )
                     }
                 },
                 title = {
                     Text(
-                        "密码安全体检",
+                        stringResource(R.string.audit_title),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.4).sp,
@@ -152,8 +154,8 @@ private fun AuditContent(report: PasswordAuditReport, nav: NavController) {
             item(key = "empty-vault") {
                 BkEmpty(
                     icon = Icons.Filled.Lock,
-                    title = "还没有可体检的账号",
-                    desc = "添加账号后即可一键本地扫描空密码、弱密码与跨站点复用风险。"
+                    title = stringResource(R.string.audit_empty_title),
+                    desc = stringResource(R.string.audit_empty_desc)
                 )
             }
         } else if (report.isHealthy) {
@@ -180,13 +182,13 @@ private fun AuditContent(report: PasswordAuditReport, nav: NavController) {
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                "所有账号密码均通过安全检测",
+                                stringResource(R.string.audit_healthy_title),
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = c.textPrimary
                             )
                             Text(
-                                "未发现空密码、弱密码或重复使用的密码，继续保持一码一站的好习惯。",
+                                stringResource(R.string.audit_healthy_desc),
                                 fontSize = 12.sp,
                                 color = c.textSecondary,
                                 lineHeight = 17.sp
@@ -200,7 +202,7 @@ private fun AuditContent(report: PasswordAuditReport, nav: NavController) {
         if (report.emptyAccounts.isNotEmpty()) {
             item(key = "label-empty") {
                 BkSectionLabel(
-                    "空密码（${report.emptyAccounts.size}）",
+                    stringResource(R.string.audit_section_empty, report.emptyAccounts.size),
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -214,7 +216,11 @@ private fun AuditContent(report: PasswordAuditReport, nav: NavController) {
                             subtitle = contactLine(entry),
                             onClick = { openAccount(entry) }
                         ) {
-                            BkPill("未设密码", style = PillStyle.ERR, withDot = false)
+                            BkPill(
+                                stringResource(R.string.audit_pill_no_password),
+                                style = PillStyle.ERR,
+                                withDot = false
+                            )
                         }
                     }
                 }
@@ -224,7 +230,7 @@ private fun AuditContent(report: PasswordAuditReport, nav: NavController) {
         if (report.weakAccounts.isNotEmpty()) {
             item(key = "label-weak") {
                 BkSectionLabel(
-                    "弱密码（${report.weakAccounts.size}）",
+                    stringResource(R.string.audit_section_weak, report.weakAccounts.size),
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -241,7 +247,11 @@ private fun AuditContent(report: PasswordAuditReport, nav: NavController) {
         if (report.reusedGroups.isNotEmpty()) {
             item(key = "label-reused") {
                 BkSectionLabel(
-                    "重复使用同一密码（${report.reusedGroups.size} 组 · ${report.reusedAccountCount} 个账号）",
+                    stringResource(
+                        R.string.audit_section_reused,
+                        report.reusedGroups.size,
+                        report.reusedAccountCount
+                    ),
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -270,34 +280,34 @@ private fun AuditOverviewCard(report: PasswordAuditReport) {
     }
 
     val headline = when {
-        report.totalActive == 0 -> "暂无账号"
-        report.isHealthy -> "密码状态优秀"
-        score >= 80 -> "整体良好，可进一步加固"
-        score >= 50 -> "发现安全隐患，建议尽快修改"
-        else -> "存在高危密码风险"
+        report.totalActive == 0 -> stringResource(R.string.audit_headline_empty)
+        report.isHealthy -> stringResource(R.string.audit_headline_excellent)
+        score >= 80 -> stringResource(R.string.audit_headline_good)
+        score >= 50 -> stringResource(R.string.audit_headline_warning)
+        else -> stringResource(R.string.audit_headline_danger)
     }
 
     val statusText: String
     val statusStyle: PillStyle
     when {
         report.totalActive == 0 -> {
-            statusText = "暂无数据"
+            statusText = stringResource(R.string.audit_status_no_data)
             statusStyle = PillStyle.MUT
         }
         report.isHealthy -> {
-            statusText = "状态优秀"
+            statusText = stringResource(R.string.audit_status_excellent)
             statusStyle = PillStyle.OK
         }
         score >= 80 -> {
-            statusText = "建议加固"
+            statusText = stringResource(R.string.audit_status_harden)
             statusStyle = PillStyle.WARN
         }
         score >= 50 -> {
-            statusText = "需要关注"
+            statusText = stringResource(R.string.audit_status_attention)
             statusStyle = PillStyle.WARN
         }
         else -> {
-            statusText = "高风险"
+            statusText = stringResource(R.string.audit_status_high_risk)
             statusStyle = PillStyle.ERR
         }
     }
@@ -324,7 +334,7 @@ private fun AuditOverviewCard(report: PasswordAuditReport) {
                 )
                 BkPill(statusText, style = statusStyle)
                 Text(
-                    "共体检 ${report.totalActive} 个活跃账号 · 全程端侧离线计算",
+                    stringResource(R.string.audit_summary, report.totalActive),
                     fontSize = 11.5.sp,
                     color = c.textTertiary,
                     lineHeight = 16.sp
@@ -337,7 +347,7 @@ private fun AuditOverviewCard(report: PasswordAuditReport) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val hasEmpty = report.emptyAccounts.isNotEmpty()
             RiskStatTile(
-                label = "空密码",
+                label = stringResource(R.string.audit_stat_empty),
                 value = "${report.emptyAccounts.size}",
                 valueColor = if (hasEmpty) c.danger else c.textTertiary,
                 containerColor = if (hasEmpty) c.dangerSoft else c.surfaceMuted,
@@ -346,7 +356,7 @@ private fun AuditOverviewCard(report: PasswordAuditReport) {
 
             val hasWeak = report.weakAccounts.isNotEmpty()
             RiskStatTile(
-                label = "弱密码",
+                label = stringResource(R.string.audit_stat_weak),
                 value = "${report.weakAccounts.size}",
                 valueColor = if (hasWeak) c.warn else c.textTertiary,
                 containerColor = if (hasWeak) c.warnSoft else c.surfaceMuted,
@@ -355,11 +365,11 @@ private fun AuditOverviewCard(report: PasswordAuditReport) {
 
             val hasReused = report.reusedAccountCount > 0
             RiskStatTile(
-                label = "复用账号",
+                label = stringResource(R.string.audit_stat_reused),
                 value = "${report.reusedAccountCount}",
                 valueColor = if (hasReused) c.warn else c.textTertiary,
                 containerColor = if (hasReused) c.warnSoft else c.surfaceMuted,
-                caption = "${report.reusedGroups.size} 组",
+                caption = stringResource(R.string.audit_stat_groups, report.reusedGroups.size),
                 modifier = Modifier.weight(1f)
             )
         }
@@ -426,7 +436,7 @@ private fun HealthGauge(score: Int, tint: Color, modifier: Modifier = Modifier) 
                 maxLines = 1
             )
             Text(
-                text = "分",
+                text = stringResource(R.string.audit_score_unit),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 color = c.textTertiary
@@ -529,7 +539,7 @@ private fun AccountRiskRow(
         Spacer(Modifier.width(2.dp))
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = "查看详情",
+            contentDescription = stringResource(R.string.audit_view_detail),
             tint = c.textTertiary,
             modifier = Modifier.size(18.dp)
         )
@@ -538,18 +548,31 @@ private fun AccountRiskRow(
 
 @Composable
 private fun WeakAccountRow(finding: WeakAccountFinding, onClick: () -> Unit) {
+    val fallbackName = stringResource(R.string.audit_no_username)
+    val username = finding.entry.username.trim()
     AccountRiskRow(
         entry = finding.entry,
         avatarSize = 38.dp,
-        subtitle = "${finding.entry.username.ifBlank { "未填用户名" }} · 约 ${finding.entropyBits.roundToInt()} bit",
+        subtitle = stringResource(
+            R.string.audit_weak_subtitle,
+            username.ifBlank { fallbackName },
+            finding.entropyBits.roundToInt()
+        ),
         onClick = onClick
     ) {
         BkPill(
-            text = finding.reason.label,
+            text = stringResource(finding.reason.labelRes()),
             style = if (finding.reason == WeakReason.REPETITIVE_OR_SIMPLE) PillStyle.ERR else PillStyle.WARN,
             withDot = false
         )
     }
+}
+
+/** 弱密码原因文案的资源映射：文案归 UI 层所有，[WeakReason] 本身保持纯 JVM 可测。 */
+private fun WeakReason.labelRes(): Int = when (this) {
+    WeakReason.TOO_SHORT -> R.string.audit_reason_too_short
+    WeakReason.REPETITIVE_OR_SIMPLE -> R.string.audit_reason_repetitive
+    WeakReason.LOW_ENTROPY -> R.string.audit_reason_low_entropy
 }
 
 /** 复用组：顶部柔和警示条 + 该组全部账号，点击直达详情页改密。 */
@@ -572,7 +595,7 @@ private fun ReusedGroupCard(group: ReusedPasswordGroup, onClick: (AccountEntry) 
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "以下 ${group.entries.size} 个账号共用了同一密码，建议逐一更换",
+                text = stringResource(R.string.audit_reuse_warning, group.entries.size),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = c.warn,
@@ -596,17 +619,21 @@ private fun ReusedGroupCard(group: ReusedPasswordGroup, onClick: (AccountEntry) 
 /* ============ 文案助手 ============ */
 
 /** 用户名优先、其次邮箱；两者都为空时给出克制的占位文案。 */
+@Composable
 private fun contactLine(entry: AccountEntry): String {
     val user = entry.username.trim()
     if (user.isNotEmpty()) return user
     val email = entry.email?.trim().orEmpty()
-    return email.ifEmpty { "未填用户名" }
+    if (email.isNotEmpty()) return email
+    return stringResource(R.string.audit_no_username)
 }
 
 /** 用户名优先、其次网址。 */
+@Composable
 private fun siteLine(entry: AccountEntry): String {
     val user = entry.username.trim()
     if (user.isNotEmpty()) return user
     val site = entry.websiteUrl?.trim().orEmpty()
-    return site.ifEmpty { "未填用户名" }
+    if (site.isNotEmpty()) return site
+    return stringResource(R.string.audit_no_username)
 }

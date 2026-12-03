@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings UI strings (English default).
+
+  Every key MUST keep the `settings_` prefix so nothing collides with other
+  strings*.xml files. Key parity with values-zh/strings_settings.xml is strict:
+  same names, same placeholders, same types.
+-->
+<resources>
+
+    <!-- ===== Screen chrome ===== -->
+    <string name="settings_title">Settings</string>
+
+    <!-- ===== Appearance ===== -->
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_mode">Theme</string>
+    <string name="settings_theme_system">Follow system</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_ui_language">Language</string>
+    <!-- Mirror of the Chinese label: the other language's word, so both locales stay symmetric. -->
+    <string name="settings_ui_language_suffix">/ 语言</string>
+    <string name="settings_lang_system">Follow System</string>
+    <!-- Native script on purpose, identical in every locale, so users can always find their language. -->
+    <string name="settings_lang_zh">简体中文</string>
+    <string name="settings_lang_en">English</string>
+
+    <!-- ===== Data recovery / trash ===== -->
+    <string name="settings_section_data_recovery">Data recovery</string>
+    <string name="settings_trash_title">Trash</string>
+    <string name="settings_trash_subtitle_count">%1$d deleted items kept for 30 days. Tap to restore or clean up.</string>
+    <string name="settings_trash_subtitle_empty">Deleted items are kept here safely for 30 days and can be restored anytime</string>
+    <string name="settings_trash_pill_count">%1$d items</string>
+
+    <!-- ===== Security ===== -->
+    <string name="settings_section_security">Security</string>
+    <string name="settings_audit_title">Password health check</string>
+    <string name="settings_audit_subtitle">Offline on-device scan for empty, weak and reused passwords</string>
+    <string name="settings_relock_title">Auto-lock after leaving</string>
+    <string name="settings_relock_subtitle">Clears the in-memory key and returns to the lock screen after a background timeout</string>
+    <string name="settings_biometric_title">Biometric unlock</string>
+    <string name="settings_biometric_bound_on">Bound to this device\'s biometrics; verify directly on the lock screen</string>
+    <string name="settings_biometric_bound_off">When off, every unlock requires the master password</string>
+    <string name="settings_screenshot_guard_title">Block screenshots &amp; task previews</string>
+    <string name="settings_screenshot_guard_subtitle">When on, screenshots and screen recording are blocked and sensitive content is hidden in the background</string>
+    <string name="settings_clipboard_title">Auto-clear clipboard</string>
+    <string name="settings_clipboard_subtitle">Clears the clipboard on a timer after copying sensitive data; only unchanged content is cleared</string>
+    <string name="settings_change_password_title">Change master password</string>
+    <string name="settings_change_password_subtitle">Only re-wraps the vault key; existing data is untouched</string>
+
+    <!-- ===== System autofill ===== -->
+    <string name="settings_section_autofill">System autofill</string>
+    <string name="settings_autofill_service_title">Autofill service</string>
+    <string name="settings_autofill_on_subtitle">Enabled system-wide; fills accounts and 2FA in browsers and apps</string>
+    <string name="settings_autofill_off_subtitle">Tap to open system settings and set BoxKey as the autofill service</string>
+    <string name="settings_status_enabled">Enabled</string>
+    <string name="settings_status_disabled">Disabled</string>
+    <string name="settings_autofill_save_prompt_title">Prompt to save on new logins</string>
+    <string name="settings_autofill_save_prompt_subtitle">Shows a save confirmation when autofill captures a new account or a password change</string>
+    <string name="settings_browsers_title">Trusted browsers &amp; diagnostics</string>
+    <string name="settings_browsers_subtitle">Built-in %1$d browsers · View inline suggestions and status</string>
+    <string name="settings_browsers_subtitle_custom">Built-in %1$d + %2$d custom · View inline suggestions and status</string>
+
+    <!-- ===== Quick access ===== -->
+    <string name="settings_section_quick_access">Quick access</string>
+    <string name="settings_tile_title">Quick Settings tile</string>
+    <string name="settings_tile_ready_subtitle">Pull down the status bar and tap Quick Fill — built for apps that block autofill</string>
+    <string name="settings_tile_add_subtitle">Tap to add the tile and allow relay-copy notifications</string>
+    <string name="settings_status_ready">Ready</string>
+    <string name="settings_status_pending">Not set up</string>
+    <string name="settings_enable_notifications">Enable notifications</string>
+    <string name="settings_notif_denied">Notification permission denied. The tile still works, but relay copy will stay silent</string>
+    <string name="settings_notif_granted">Notifications enabled. Relay copy is ready to use</string>
+    <string name="settings_notif_granted_needs_app">Notifications enabled. Please allow BoxKey notifications in system settings</string>
+
+    <!-- ===== Local backup &amp; restore ===== -->
+    <string name="settings_section_backup">Local backup &amp; restore</string>
+    <string name="settings_export_title">Export encrypted backup</string>
+    <string name="settings_export_subtitle">Creates a single .boxkey file for moving devices or offline archiving</string>
+    <string name="settings_import_title">Import backup file</string>
+    <string name="settings_import_subtitle">Restore from a .boxkey file (merge or overwrite)</string>
+    <string name="settings_csv_import_title">Import accounts from CSV</string>
+    <string name="settings_csv_import_subtitle">Supports Chrome / Edge / Bitwarden and generic CSV tables; offline parsing with automatic de-duplication</string>
+    <string name="settings_open_downloads_title">Open downloads folder</string>
+    <string name="settings_open_downloads_subtitle">Shows the default export location in the system file manager</string>
+    <string name="settings_no_download_manager">No downloads app is installed on this system</string>
+    <string name="settings_msg_no_file_manager">File manager unavailable</string>
+    <string name="settings_msg_no_file_picker">File picker unavailable</string>
+    <string name="settings_slim_backup_title">Slim backup (skip prompt images)</string>
+    <string name="settings_slim_backup_subtitle_images">Reference images take about %1$s; when on, both manual and automatic backups skip images to stay under the 32 MiB limit</string>
+    <string name="settings_slim_backup_subtitle">Skips prompt reference images in manual and automatic backups, greatly reducing size (32 MiB limit)</string>
+
+    <!-- ===== Automatic backup (server) ===== -->
+    <string name="settings_section_auto_backup">Automatic backup (server)</string>
+    <string name="settings_auto_backup_interval_title">Auto backup every %1$d days</string>
+    <string name="settings_auto_due_subtitle">%1$s · Biometric unlock holds no master password, so tap Back up now below</string>
+    <string name="settings_auto_wait_subtitle">Runs on the next master-password unlock once due</string>
+    <string name="settings_server_title">Backup server</string>
+    <string name="settings_server_unconfigured">Not configured · Enter the upload URL and access token</string>
+    <string name="settings_server_with_token">%1$s (token saved)</string>
+    <string name="settings_server_without_token">%1$s (token missing)</string>
+    <string name="settings_backup_now_title">Back up and upload now</string>
+    <string name="settings_backup_now_subtitle">Encrypts a fresh backup with the master password and uploads it to the server</string>
+    <string name="settings_status_due">Due</string>
+    <string name="settings_retry_upload_title">Retry last upload</string>
+    <string name="settings_retry_upload_subtitle">The file is already encrypted locally; re-uploading needs no master password</string>
+    <string name="settings_backup_status_title">Backup status</string>
+    <string name="settings_backup_status_manage">%1$s\nTap to manage local backups</string>
+
+    <!-- ===== About ===== -->
+    <string name="settings_section_about">About</string>
+    <string name="settings_about_version">BoxKey v%1$s</string>
+    <string name="settings_about_subtitle">On-device AES-256-GCM encryption · SQLCipher offline vault · Zero tracking</string>
+    <string name="settings_open_source_title">Open-source licenses &amp; credits</string>
+    <string name="settings_open_source_subtitle">MIT License · SQLCipher, Jetpack, ZXing, OkHttp and more</string>
+
+    <!-- ===== Open-source sheet ===== -->
+    <string name="settings_oss_sheet_subtitle">BoxKey is released under the MIT License. The app bundles no analytics SDK, ads or hosted cloud services; every password and 2FA secret stays in the encrypted database wrapped by this device\'s hardware security module.</string>
+    <string name="settings_oss_sqlcipher_desc">BSD-3-Clause · Full-database AES-256 encryption at rest for SQLite</string>
+    <string name="settings_oss_androidx_desc">Apache-2.0 · Compose / Room / Biometric / CameraX / Autofill</string>
+    <string name="settings_oss_zxing_desc">Apache-2.0 · Fully offline QR code encoding and decoding</string>
+    <string name="settings_oss_okhttp_desc">Apache-2.0 · Connectivity tests and HTTPS upload to self-hosted backups</string>
+    <string name="settings_oss_fonts_desc">SIL OFL 1.1 · UI typeface and monospaced credential font</string>
+    <string name="settings_oss_footer">Full license texts are available in LICENSE and THIRD_PARTY_LICENSES.md at the repository root.</string>
+
+    <!-- ===== Value sheets ===== -->
+    <string name="settings_relock_sheet_subtitle">After the app stays in the background beyond the selected time, the in-memory key is cleared and the lock screen returns.</string>
+    <string name="settings_relock_never">Never (not recommended)</string>
+    <string name="settings_clipboard_sheet_subtitle">A countdown starts after sensitive data is copied; the clipboard is cleared only if its content is still unchanged.</string>
+    <string name="settings_clipboard_off">Off (no auto-clear)</string>
+    <string name="settings_clipboard_30s">Clear after 30 seconds</string>
+    <string name="settings_clipboard_1m">Clear after 1 minute</string>
+    <string name="settings_clipboard_n_sec">Clear after %1$d seconds</string>
+    <string name="settings_duration_n_sec">%1$d sec</string>
+
+    <!-- ===== Local backup sheet / delete dialog ===== -->
+    <string name="settings_local_backups_title">Local automatic backups</string>
+    <string name="settings_local_backups_subtitle">%1$d files · Restoring still requires the backup master password and a merge or overwrite choice</string>
+    <string name="settings_local_backups_empty">No local backups yet</string>
+    <string name="settings_delete_backup_title">Delete local backup?</string>
+    <string name="settings_delete_backup_message">%1$s will be permanently deleted. This cannot be undone.</string>
+
+    <!-- ===== Trusted browsers sheet ===== -->
+    <string name="settings_browsers_sheet_subtitle">Only HTTPS sites opened in trusted browsers skip confirmation, preventing phishing through WebViews embedded in malicious apps.</string>
+    <string name="settings_diagnostics_label">Autofill diagnostics</string>
+    <string name="settings_diag_service_title">System service status</string>
+    <string name="settings_diag_inline_title">Inline suggestions (Android 11+)</string>
+    <string name="settings_status_supported">Supported</string>
+    <string name="settings_status_needs_android11">Requires Android 11+</string>
+    <string name="settings_diag_builtin_title">Built-in trusted browsers</string>
+    <string name="settings_diag_builtin_note">Only HTTPS sites in these browsers skip confirmation; domains reported by WebViews inside ordinary apps always require manual confirmation.</string>
+    <string name="settings_count_browsers">%1$d browsers</string>
+    <string name="settings_diag_pinning_title">Official signature pinning</string>
+    <string name="settings_diag_pinning_note">Mainstream third-party browsers must match their APK signing certificate SHA-256 fingerprint, while vendor preinstalled browsers are checked against the system signature, preventing package-name squatting.</string>
+    <string name="settings_custom_browsers_label">Custom trusted browsers</string>
+    <string name="settings_custom_browser_hint">Package name, e.g. com.my.browser</string>
+    <string name="settings_custom_browser_warning">Security note: only add browsers you fully trust. Never add ordinary apps, or a forged site could trigger autofill.</string>
+    <string name="settings_custom_browsers_empty">No custom browsers yet. If a niche browser is not detected automatically, add its package name here</string>
+    <string name="settings_browser_pinned">APK signature pinned · %1$s</string>
+    <string name="settings_browser_unpinned">Single signature not pinned (Intent check only)</string>
+    <string name="settings_remove">Remove</string>
+
+    <!-- ===== CSV import confirmation ===== -->
+    <string name="settings_csv_confirm_title">Confirm CSV import</string>
+    <string name="settings_csv_format">Detected format: %1$s</string>
+    <string name="settings_csv_format_chrome">Chrome / Edge</string>
+    <string name="settings_csv_format_bitwarden">Bitwarden</string>
+    <string name="settings_csv_format_generic">Generic CSV</string>
+    <string name="settings_csv_summary">Parsed %1$d accounts, about %2$d will be new</string>
+    <string name="settings_csv_summary_dupes">. %1$d duplicates will be skipped automatically</string>
+    <string name="settings_csv_summary_skipped">; ignored %1$d non-login items</string>
+    <string name="settings_csv_groups_toggle">Create groups from folders (%1$d)</string>
+    <string name="settings_csv_totp_toggle">Also import attached 2FA secrets (%1$d)</string>
+    <string name="settings_csv_importing">Importing…</string>
+    <string name="settings_csv_start_import">Start import</string>
+    <string name="settings_csv_all_exist">All already exist</string>
+
+    <!-- ===== Change master password ===== -->
+    <string name="settings_current_password">Current master password</string>
+    <string name="settings_new_password_hint">New master password (at least 8 characters)</string>
+    <string name="settings_confirm_new_password">Confirm new master password</string>
+
+    <!-- ===== Export / import flows ===== -->
+    <string name="settings_export_message">The backup file will be encrypted with your current master password and saved to the system Downloads folder by default.</string>
+    <string name="settings_master_password">Master password</string>
+    <string name="settings_export_confirm">Create backup</string>
+    <string name="settings_export_busy">Creating encrypted backup…</string>
+    <string name="settings_import_dialog_title">Import backup</string>
+    <string name="settings_import_password_message">Enter the master password used when this backup file was exported:</string>
+    <string name="settings_backup_password_label">Backup master password</string>
+    <string name="settings_import_verify_confirm">Decrypt &amp; verify</string>
+    <string name="settings_import_mode_title">Confirm backup import</string>
+    <string name="settings_import_mode_summary">The backup contains %1$d accounts, %2$d AI configs, %3$d prompts and %4$d 2FA entries.</string>
+    <string name="settings_import_merge_title">Merge import (recommended)</string>
+    <string name="settings_import_merge_subtitle">Keeps current vault data and skips duplicate entries automatically</string>
+    <string name="settings_import_overwrite_title">Overwrite vault</string>
+    <string name="settings_import_overwrite_subtitle">Clears all current data and replaces it; cannot be undone</string>
+    <string name="settings_import_merge_confirm">Start merge</string>
+    <string name="settings_import_overwrite_confirm">Overwrite all data</string>
+
+    <!-- ===== Backup server dialog ===== -->
+    <string name="settings_server_message">Enter the HTTPS upload URL and access token. Everything uploaded is ciphertext encrypted on-device with the master password.</string>
+    <string name="settings_server_url_label">Upload URL</string>
+    <string name="settings_server_token_label">Access token</string>
+    <string name="settings_server_token_keep">Leave blank to keep the saved token</string>
+    <string name="settings_server_token_hint">Paste the server access token</string>
+
+    <!-- ===== Manual backup dialog ===== -->
+    <string name="settings_backup_now_message">A new encrypted backup will be created and uploaded to the configured server.</string>
+    <string name="settings_backup_now_message_local">No server configured (URL or token missing). This run only creates a local automatic backup.</string>
+    <string name="settings_backup_now_confirm">Back up &amp; upload</string>
+    <string name="settings_backup_now_busy">Creating and uploading…</string>
+
+    <!-- ===== Quick Fill tile guide ===== -->
+    <string name="settings_tile_guide_title">Add the Quick Fill tile manually</string>
+    <string name="settings_tile_guide_intro">This system requires you to put BoxKey Quick Fill into the Quick Settings area by hand:</string>
+    <string name="settings_tile_guide_steps">1. Pull down the notification shade, then pull again to expand all Quick Settings;\n2. Tap Edit (pencil icon);\n3. Find BoxKey Quick Fill among the available tiles and drag it into the Quick Settings area;\n4. Tap Done to save.</string>
+    <string name="settings_tile_guide_footer">Once added, pull down the status bar and tap the tile to search and relay-copy a password without switching back to BoxKey.</string>
+    <string name="settings_got_it">Got it</string>
+
+    <!-- ===== Widget-level labels &amp; toasts ===== -->
+    <string name="settings_relock_never_short">Never</string>
+    <string name="settings_duration_30s">30 sec</string>
+    <string name="settings_duration_1m">1 min</string>
+    <string name="settings_duration_2m">2 min</string>
+    <string name="settings_duration_5m">5 min</string>
+    <string name="settings_status_off">Off</string>
+    <string name="settings_never">Never</string>
+    <string name="settings_status_text">Last success: %1$s · %2$d local backups</string>
+    <string name="settings_status_text_error">%1$s\nLast issue: %2$s</string>
+    <string name="settings_autofill_settings_toast">Choose BoxKey under Settings → Passwords &amp; autofill</string>
+    <string name="settings_tile_unsupported">This system cannot add tiles automatically; please add it manually</string>
+    <string name="settings_tile_added">BoxKey Quick Fill added to Quick Settings</string>
+    <string name="settings_tile_already_added">BoxKey Quick Fill is already in Quick Settings</string>
+    <string name="settings_tile_add_denied">The system refused the tile; pull down the status bar, tap Edit and add it manually</string>
+    <string name="settings_tile_add_unknown">Unknown tile result; please check Quick Settings</string>
+    <string name="settings_tile_add_failed">Could not add the tile automatically; pull down the status bar, tap Edit and add it manually</string>
+    <string name="settings_selected">Selected</string>
+</resources>

@@ -1,0 +1,156 @@
+<resources>
+    <!--
+      自动填充与速填文案（简体中文）。
+      所有 key 一律以 fill_ 或 qfill_ 开头，与 strings.xml / 其他 strings*.xml 零冲突。
+      key 必须与 values/strings_fill.xml 保持 1:1 完全一致。
+    -->
+
+    <!-- ===================== 自动填充 · 选择页外壳 ===================== -->
+    <string name="fill_source_label">来源</string>
+
+    <!-- 来源风险横幅（公网明文 HTTP / 应用内嵌 WebView） -->
+    <string name="fill_risk_http_title">不安全的 HTTP 连接</string>
+    <string name="fill_risk_http_desc">当前网页未启用 HTTPS 加密，密码在传输中可能被窃取，请确认安全后再填充。</string>
+    <string name="fill_risk_webview_title">应用内嵌网页 · 请核实来源</string>
+    <string name="fill_risk_webview_desc">该页面由「%1$s」（%2$s）打开而非系统浏览器，声称站点 %3$s，仅在信任该应用时填充。</string>
+    <string name="fill_risk_unknown_app">未知应用</string>
+    <string name="fill_risk_unknown_package">未知包名</string>
+
+    <!-- ===================== 自动填充 · 账号列表 ===================== -->
+    <string name="fill_pick_title_account">选择要填充的账号</string>
+    <string name="fill_pick_search_account">搜索平台、用户名、邮箱或网址</string>
+    <string name="fill_bind_title">填充时顺便关联此来源</string>
+    <string name="fill_bind_desc">将 %1$s 关联到选中账号，下次可免确认直接填充</string>
+    <string name="fill_section_search_results">搜索结果（%1$d）</string>
+    <string name="fill_section_maybe_match">可能匹配（请先核对上方来源）</string>
+    <string name="fill_section_recommended">推荐匹配</string>
+    <string name="fill_section_all_accounts">全部账号</string>
+    <string name="fill_empty_search_account_title">没有找到匹配的账号</string>
+    <string name="fill_empty_search_account_desc">换个关键词试试，或清空搜索查看全部账号。</string>
+    <string name="fill_empty_account_title">还没有可填充的账号</string>
+    <string name="fill_empty_account_desc">先打开密盒添加一个账号，之后就能在这里一键填充。</string>
+    <string name="fill_snack_no_credentials">该条目没有可填充的用户名或密码</string>
+
+    <!-- ===================== 自动填充 · 2FA 列表 ===================== -->
+    <string name="fill_pick_title_totp">选择 2FA 验证码</string>
+    <string name="fill_pick_search_totp">搜索服务商、账号或备注</string>
+    <string name="fill_section_all_totp">全部 2FA</string>
+    <string name="fill_empty_search_totp_title">没有找到匹配的 2FA</string>
+    <string name="fill_empty_search_totp_desc">换个服务商或账号关键词试试。</string>
+    <string name="fill_empty_totp_title">还没有可填充的 2FA</string>
+    <string name="fill_empty_totp_desc">先打开密盒添加一个 2FA 条目，之后就能在这里一键填充。</string>
+    <string name="fill_snack_no_otp_field">当前表单没有可填充的验证码字段</string>
+    <string name="fill_snack_invalid_totp">该 2FA 密钥无效，无法生成验证码</string>
+
+    <!-- ===================== 自动填充 · 列表卡片 ===================== -->
+    <string name="fill_no_username">未填写用户名</string>
+    <string name="fill_no_account">未填写账号</string>
+    <string name="fill_unnamed_totp">未命名 2FA</string>
+    <string name="fill_totp_invalid">密钥无效</string>
+    <string name="fill_totp_remaining">%1$d 秒</string>
+    <string name="fill_action_fill">填充</string>
+
+    <!-- ===================== 自动填充 · 保存页空态 ===================== -->
+    <string name="fill_setup_title">金库尚未初始化</string>
+    <string name="fill_setup_desc">请先打开密盒完成金库初始化</string>
+    <string name="fill_expired_title">保存请求已过期</string>
+    <string name="fill_expired_desc">保存请求已过期或已处理，请返回应用重新操作</string>
+
+    <!-- ===================== 自动填充 · 保存页顶栏与更新模式 ===================== -->
+    <string name="fill_save_title">保存到密盒</string>
+    <string name="fill_update_hint">将更新「%1$s」的密码，保留原有标签与自定义字段</string>
+    <string name="fill_section_new_password">新的密码</string>
+    <string name="fill_label_new_password">新密码</string>
+    <string name="fill_mode_update">更新已有密码</string>
+    <string name="fill_mode_create">保存为新账号</string>
+    <string name="fill_pill_update">更新</string>
+    <string name="fill_action_update_password">更新密码</string>
+
+    <!-- ===================== 自动填充 · 表单字段与错误 ===================== -->
+    <string name="fill_section_group">分组</string>
+    <string name="fill_section_login_info">登录信息</string>
+    <string name="fill_label_title">平台名称 *</string>
+    <string name="fill_label_username">用户名</string>
+    <string name="fill_label_password">密码</string>
+    <string name="fill_label_website">网址 / 来源</string>
+    <string name="fill_field_title_support">请填写名称</string>
+    <string name="fill_error_title_required">请填写平台名称</string>
+    <string name="fill_error_password_required">新密码不能为空</string>
+    <string name="fill_error_save_failed">保存失败：%1$s</string>
+    <string name="fill_error_save_fallback">请稍后重试</string>
+
+    <!-- ===================== 速填 · 外壳、加载、引导、解锁 ===================== -->
+    <string name="qfill_title">密盒速填</string>
+    <string name="qfill_loading_title">正在打开密盒…</string>
+    <string name="qfill_loading_desc">若长时间停留，请先打开密盒完成初始化</string>
+    <string name="qfill_setup_title">请先打开密盒完成初始化</string>
+    <string name="qfill_setup_desc">初始化后才能在这里一键复制密码与 2FA 动态码。</string>
+    <string name="qfill_unlock_title">金库已锁定</string>
+    <string name="qfill_unlock_subtitle">输入主密码，解锁后即可极速复制</string>
+    <string name="qfill_master_password_hint">主密码</string>
+    <string name="qfill_unlock_wait">请等待 %1$d 秒</string>
+    <string name="qfill_action_unlock">解锁</string>
+    <string name="qfill_action_retry_biometric">再次验证指纹</string>
+
+    <!-- ===================== 速填 · 搜索、筛选、分组标题 ===================== -->
+    <string name="qfill_search_placeholder">搜账号 / 2FA / AI Key，支持拼音首字母如 zfb</string>
+    <string name="qfill_filter_all">全部</string>
+    <string name="qfill_filter_account">账号</string>
+    <string name="qfill_label_totp">2FA</string>
+    <string name="qfill_label_ai_key">AI Key</string>
+    <string name="qfill_section_accounts">账号 · %1$d</string>
+    <string name="qfill_section_totp">2FA · %1$d</string>
+    <string name="qfill_section_ai">AI Key · %1$d</string>
+    <string name="qfill_empty_search_title">没有找到匹配的条目</string>
+    <string name="qfill_empty_title">还没有可速填的内容</string>
+    <string name="qfill_empty_search_desc">换个关键词试试，支持拼音首字母（如 zfb）。</string>
+    <string name="qfill_empty_desc">先在密盒里添加账号、2FA 或 AI Key，之后就能在这里一键复制。</string>
+
+    <!-- ===================== 速填 · 通知权限提示 ===================== -->
+    <string name="qfill_notify_hint">开启通知权限，选账号后可在通知栏一键接力复制密码与 2FA</string>
+    <string name="qfill_notify_action">去开启</string>
+    <string name="qfill_cd_dismiss_hint">关闭提示</string>
+
+    <!-- ===================== 速填 · 剪贴板标签 ===================== -->
+    <string name="qfill_clip_username">密盒 · 用户名</string>
+    <string name="qfill_clip_password">密盒 · 密码</string>
+    <string name="qfill_clip_totp">密盒 · 2FA 验证码</string>
+    <string name="qfill_clip_api_key">密盒 · API Key</string>
+
+    <!-- ===================== 速填 · 提示语与接力状态 ===================== -->
+    <string name="qfill_toast_no_username">该账号没有填写用户名</string>
+    <string name="qfill_toast_copied_username">已复制用户名</string>
+    <string name="qfill_toast_no_password">该账号没有保存密码</string>
+    <string name="qfill_toast_copied_password">已复制密码</string>
+    <string name="qfill_toast_no_totp">该账号没有关联 2FA</string>
+    <string name="qfill_toast_invalid_totp">该 2FA 密钥无效，无法生成验证码</string>
+    <string name="qfill_toast_copied_totp">已复制 2FA 验证码</string>
+    <string name="qfill_toast_empty_key">该 Key 内容为空</string>
+    <string name="qfill_toast_copied_key">已复制 API Key</string>
+    <string name="qfill_toast_nothing_to_copy">该账号没有可复制的内容</string>
+    <string name="qfill_item_username">用户名</string>
+    <string name="qfill_item_password">密码</string>
+    <string name="qfill_relay_status_account">已复制账号 · 点「完成」清除通知</string>
+    <string name="qfill_relay_status_continue_one">已复制%1$s · 可继续复制%2$s</string>
+    <string name="qfill_relay_status_continue_many">已复制%1$s · 可继续复制%2$s与%3$s</string>
+    <string name="qfill_toast_relay_password">已复制用户名 · 下拉通知栏点「复制密码」</string>
+    <string name="qfill_toast_relay_username">已复制用户名 · 下拉通知栏可继续复制</string>
+    <string name="qfill_toast_relay_password_only">已复制密码 · 下拉通知栏可继续复制</string>
+    <string name="qfill_toast_fallback_username">已复制用户名 · 通知不可用，可就地继续复制</string>
+    <string name="qfill_toast_fallback_password">已复制密码 · 通知不可用，可就地继续复制</string>
+
+    <!-- ===================== 速填 · 列表行 ===================== -->
+    <string name="qfill_row_no_username">未填写用户名</string>
+    <string name="qfill_row_unnamed_account">未命名账号</string>
+    <string name="qfill_action_user">用户</string>
+    <string name="qfill_action_password">密码</string>
+    <string name="qfill_label_username">用户名</string>
+    <string name="qfill_relay_inline_title">通知栏不可用 · 就在这里接力复制</string>
+    <string name="qfill_row_totp_placeholder">动态验证码</string>
+    <string name="qfill_row_totp_invalid">密钥异常</string>
+    <string name="qfill_row_seconds">%1$d 秒</string>
+    <string name="qfill_row_unnamed_ai">未命名配置</string>
+    <string name="qfill_row_no_key">暂无 Key</string>
+    <string name="qfill_row_key_count">%1$d 个 Key · 点选即复制</string>
+    <string name="qfill_row_default_key">默认</string>
+</resources>

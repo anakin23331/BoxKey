@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  设置页文案（简体中文）。
+
+  与 values/strings_settings.xml 严格 1:1 对齐：键名、占位符数量与类型完全一致。
+  所有键名保留 `settings_` 前缀，避免与其它 strings*.xml 冲突。
+-->
+<resources>
+
+    <!-- ===== 页面骨架 ===== -->
+    <string name="settings_title">设置</string>
+
+    <!-- ===== 外观 ===== -->
+    <string name="settings_section_appearance">外观</string>
+    <string name="settings_theme_mode">主题模式</string>
+    <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_ui_language">界面语言</string>
+    <!-- 英文界面的对应写法：两条语言并排展示，中文用户也能确认切换目标 -->
+    <string name="settings_ui_language_suffix">/ Language</string>
+    <string name="settings_lang_system">跟随系统</string>
+    <!-- 刻意使用母语写法：任何语言环境下都保持一致，用户总能找到自己的语言 -->
+    <string name="settings_lang_zh">简体中文</string>
+    <string name="settings_lang_en">English</string>
+
+    <!-- ===== 数据恢复 / 回收站 ===== -->
+    <string name="settings_section_data_recovery">数据恢复</string>
+    <string name="settings_trash_title">回收站</string>
+    <string name="settings_trash_subtitle_count">共 %1$d 项已删除条目保留 30 天，点击一键恢复或清理</string>
+    <string name="settings_trash_subtitle_empty">删除的条目会在此安全保留 30 天，期间可随时恢复</string>
+    <string name="settings_trash_pill_count">%1$d 项</string>
+
+    <!-- ===== 安全 ===== -->
+    <string name="settings_section_security">安全</string>
+    <string name="settings_audit_title">密码安全体检</string>
+    <string name="settings_audit_subtitle">本地离线扫描空密码、弱密码与跨站点复用</string>
+    <string name="settings_relock_title">离开后自动重锁</string>
+    <string name="settings_relock_subtitle">后台超时将清除内存密钥并返回锁屏</string>
+    <string name="settings_biometric_title">生物识别解锁</string>
+    <string name="settings_biometric_bound_on">已绑定本机生物识别，锁屏可直接验证进入</string>
+    <string name="settings_biometric_bound_off">关闭后每次解锁均需输入主密码</string>
+    <string name="settings_screenshot_guard_title">防截屏与多任务预览</string>
+    <string name="settings_screenshot_guard_subtitle">开启后禁止截屏录屏，切后台隐藏敏感内容</string>
+    <string name="settings_clipboard_title">剪贴板自动清空</string>
+    <string name="settings_clipboard_subtitle">复制敏感信息后定时清除剪贴板，仅清空未变更的敏感内容</string>
+    <string name="settings_change_password_title">更改主密码</string>
+    <string name="settings_change_password_subtitle">仅重新包裹金库密钥，不改动现有数据</string>
+
+    <!-- ===== 系统自动填充 ===== -->
+    <string name="settings_section_autofill">系统自动填充</string>
+    <string name="settings_autofill_service_title">系统自动填充服务</string>
+    <string name="settings_autofill_on_subtitle">已在系统启用，支持浏览器与 App 自动填充账号与 2FA</string>
+    <string name="settings_autofill_off_subtitle">点击前往系统设置将「密盒」设为自动填充服务</string>
+    <string name="settings_status_enabled">已启用</string>
+    <string name="settings_status_disabled">未启用</string>
+    <string name="settings_autofill_save_prompt_title">登录新站点时提示保存</string>
+    <string name="settings_autofill_save_prompt_subtitle">自动填充捕获新账号或改密登录时弹出确认保存页</string>
+    <string name="settings_browsers_title">受信任浏览器与诊断</string>
+    <string name="settings_browsers_subtitle">内置 %1$d 款 · 查看内联建议与状态</string>
+    <string name="settings_browsers_subtitle_custom">内置 %1$d 款 + 自定义 %2$d 款 · 查看内联建议与状态</string>
+
+    <!-- ===== 快捷取密 ===== -->
+    <string name="settings_section_quick_access">快捷取密</string>
+    <string name="settings_tile_title">状态栏速填磁贴</string>
+    <string name="settings_tile_ready_subtitle">下拉状态栏点击「密盒速填」，专治国产 App 屏蔽自动填充</string>
+    <string name="settings_tile_add_subtitle">点击添加磁贴并开启通知栏接力复制权限</string>
+    <string name="settings_status_ready">已就绪</string>
+    <string name="settings_status_pending">待开启</string>
+    <string name="settings_enable_notifications">开启通知</string>
+    <string name="settings_notif_denied">未授予通知权限，磁贴可用但接力复制不会提醒</string>
+    <string name="settings_notif_granted">通知权限已开启，接力复制即开即用</string>
+    <string name="settings_notif_granted_needs_app">通知权限已开启，请在系统设置中允许「密盒」通知</string>
+
+    <!-- ===== 本地备份与恢复 ===== -->
+    <string name="settings_section_backup">本地备份与恢复</string>
+    <string name="settings_export_title">导出加密备份</string>
+    <string name="settings_export_subtitle">生成 .boxkey 单文件，可用于换机或离线归档</string>
+    <string name="settings_import_title">导入备份文件</string>
+    <string name="settings_import_subtitle">从 .boxkey 恢复（支持合并或覆盖导入）</string>
+    <string name="settings_csv_import_title">从 CSV 导入账号</string>
+    <string name="settings_csv_import_subtitle">支持 Chrome / Edge / Bitwarden 及通用中文表格，离线解析自动去重</string>
+    <string name="settings_open_downloads_title">打开下载目录</string>
+    <string name="settings_open_downloads_subtitle">查看系统文件管理器中的默认导出位置</string>
+    <string name="settings_no_download_manager">当前系统未安装下载管理应用</string>
+    <string name="settings_msg_no_file_manager">无法获取文件管理器</string>
+    <string name="settings_msg_no_file_picker">无法获取文件选择器</string>
+    <string name="settings_slim_backup_title">精简备份（不含提示词图片）</string>
+    <string name="settings_slim_backup_subtitle_images">当前参考图约 %1$s；开启后手动与自动备份均跳过图片，避免超出 32 MiB 上限</string>
+    <string name="settings_slim_backup_subtitle">手动与自动备份均不打包提示词参考图，可显著减小备份体积（上限 32 MiB）</string>
+
+    <!-- ===== 自动备份（服务器） ===== -->
+    <string name="settings_section_auto_backup">自动备份（服务器）</string>
+    <string name="settings_auto_backup_interval_title">每 %1$d 天自动备份</string>
+    <string name="settings_auto_due_subtitle">%1$s · 指纹解锁不持有主密码，请点下方立即备份</string>
+    <string name="settings_auto_wait_subtitle">到期后在下一次主密码解锁时自动执行</string>
+    <string name="settings_server_title">备份服务器</string>
+    <string name="settings_server_unconfigured">未配置 · 填写接收地址与访问令牌</string>
+    <string name="settings_server_with_token">%1$s（已保存令牌）</string>
+    <string name="settings_server_without_token">%1$s（缺少令牌）</string>
+    <string name="settings_backup_now_title">立即备份并上传</string>
+    <string name="settings_backup_now_subtitle">使用主密码现场加密新备份并上传至服务器</string>
+    <string name="settings_status_due">已到期</string>
+    <string name="settings_retry_upload_title">重试上传最近备份</string>
+    <string name="settings_retry_upload_subtitle">文件已本地加密，直接重传无需主密码</string>
+    <string name="settings_backup_status_title">备份状态</string>
+    <string name="settings_backup_status_manage">%1$s\n点击管理本地备份</string>
+
+    <!-- ===== 关于 ===== -->
+    <string name="settings_section_about">关于</string>
+    <string name="settings_about_version">密盒 BoxKey v%1$s</string>
+    <string name="settings_about_subtitle">端侧 AES-256-GCM 加密 · SQLCipher 离线金库 · 零追踪</string>
+    <string name="settings_open_source_title">开源协议与组件致谢</string>
+    <string name="settings_open_source_subtitle">MIT License · SQLCipher、Jetpack、ZXing、OkHttp 等</string>
+
+    <!-- ===== 开源致谢面板 ===== -->
+    <string name="settings_oss_sheet_subtitle">密盒 BoxKey 以 MIT License 开源发布。本应用不内置任何统计 SDK、广告或云端托管服务，所有密码与 2FA 密钥均仅保存在本机硬件安全模块包裹的加密数据库中。</string>
+    <string name="settings_oss_sqlcipher_desc">BSD-3-Clause · SQLite 全库 AES-256 静态加密</string>
+    <string name="settings_oss_androidx_desc">Apache-2.0 · Compose / Room / Biometric / CameraX / Autofill</string>
+    <string name="settings_oss_zxing_desc">Apache-2.0 · 纯离线二维码编码与解码</string>
+    <string name="settings_oss_okhttp_desc">Apache-2.0 · 连通性测试与自建备份 HTTPS 上传</string>
+    <string name="settings_oss_fonts_desc">SIL OFL 1.1 · UI 字体与等宽凭据字体</string>
+    <string name="settings_oss_footer">完整许可证全文见代码仓库根目录 LICENSE 与 THIRD_PARTY_LICENSES.md。</string>
+
+    <!-- ===== 数值选择面板 ===== -->
+    <string name="settings_relock_sheet_subtitle">应用切至后台超过设定时间后，自动清空内存密钥并返回锁屏。</string>
+    <string name="settings_relock_never">永不（不推荐）</string>
+    <string name="settings_clipboard_sheet_subtitle">复制敏感信息后开始倒计时，仅当剪贴板内容仍未被修改时才自动清空。</string>
+    <string name="settings_clipboard_off">关闭（不自动清空）</string>
+    <string name="settings_clipboard_30s">30 秒后清空</string>
+    <string name="settings_clipboard_1m">1 分钟后清空</string>
+    <string name="settings_clipboard_n_sec">%1$d 秒后清空</string>
+    <string name="settings_duration_n_sec">%1$d 秒</string>
+
+    <!-- ===== 本地备份面板 / 删除确认 ===== -->
+    <string name="settings_local_backups_title">本地自动备份</string>
+    <string name="settings_local_backups_subtitle">共 %1$d 份 · 恢复仍需输入备份主密码并选择合并或覆盖</string>
+    <string name="settings_local_backups_empty">暂无本地备份</string>
+    <string name="settings_delete_backup_title">删除本地备份？</string>
+    <string name="settings_delete_backup_message">将永久删除 %1$s，该操作无法撤销。</string>
+
+    <!-- ===== 受信任浏览器面板 ===== -->
+    <string name="settings_browsers_sheet_subtitle">仅受信任浏览器的 HTTPS 站点才免确认直出，防止恶意 App 内嵌 WebView 钓鱼。</string>
+    <string name="settings_diagnostics_label">自动填充诊断</string>
+    <string name="settings_diag_service_title">系统服务状态</string>
+    <string name="settings_diag_inline_title">键盘内联建议（Android 11+）</string>
+    <string name="settings_status_supported">已支持</string>
+    <string name="settings_status_needs_android11">需 Android 11+</string>
+    <string name="settings_diag_builtin_title">内置受信任浏览器</string>
+    <string name="settings_diag_builtin_note">仅这些浏览器的 HTTPS 站点才免确认直出；普通 App 内嵌 WebView 上报的域名一律需手动确认。</string>
+    <string name="settings_count_browsers">%1$d 款</string>
+    <string name="settings_diag_pinning_title">官方签名指纹钉扎</string>
+    <string name="settings_diag_pinning_note">主流第三方浏览器强制校验 APK 签名 SHA-256 指纹，厂商预装浏览器校验系统签名，防包名抢注。</string>
+    <string name="settings_custom_browsers_label">自定义受信任浏览器</string>
+    <string name="settings_custom_browser_hint">输入包名，如 com.my.browser</string>
+    <string name="settings_custom_browser_warning">安全提示：仅添加您完全信任的浏览器包名，切勿添加普通应用，以防伪造站点触发自动填充。</string>
+    <string name="settings_custom_browsers_empty">暂无自定义浏览器；如使用小众浏览器未自动识别，可在此添加包名</string>
+    <string name="settings_browser_pinned">已锁定 APK 签名 · %1$s</string>
+    <string name="settings_browser_unpinned">未锁定单一签名（仅 Intent 校验）</string>
+    <string name="settings_remove">移除</string>
+
+    <!-- ===== CSV 导入确认 ===== -->
+    <string name="settings_csv_confirm_title">确认导入 CSV</string>
+    <string name="settings_csv_format">识别格式：%1$s</string>
+    <string name="settings_csv_format_chrome">Chrome / Edge</string>
+    <string name="settings_csv_format_bitwarden">Bitwarden</string>
+    <string name="settings_csv_format_generic">通用 CSV</string>
+    <string name="settings_csv_summary">共解析 %1$d 条账号，预计新增 %2$d 条</string>
+    <string name="settings_csv_summary_dupes">。将自动跳过 %1$d 条重复</string>
+    <string name="settings_csv_summary_skipped">；已忽略 %1$d 条非登录条目</string>
+    <string name="settings_csv_groups_toggle">按文件夹自动创建分组（%1$d 个）</string>
+    <string name="settings_csv_totp_toggle">同时导入附带的 2FA 密钥（%1$d 条）</string>
+    <string name="settings_csv_importing">正在导入…</string>
+    <string name="settings_csv_start_import">开始导入</string>
+    <string name="settings_csv_all_exist">全部已存在</string>
+
+    <!-- ===== 更改主密码 ===== -->
+    <string name="settings_current_password">当前主密码</string>
+    <string name="settings_new_password_hint">新主密码（至少 8 位）</string>
+    <string name="settings_confirm_new_password">确认新主密码</string>
+
+    <!-- ===== 导出 / 导入流程 ===== -->
+    <string name="settings_export_message">备份文件将使用当前主密码加密，默认保存到系统下载目录。</string>
+    <string name="settings_master_password">主密码</string>
+    <string name="settings_export_confirm">生成备份</string>
+    <string name="settings_export_busy">正在生成加密备份…</string>
+    <string name="settings_import_dialog_title">导入备份</string>
+    <string name="settings_import_password_message">请输入导出该备份文件时使用的主密码：</string>
+    <string name="settings_backup_password_label">备份主密码</string>
+    <string name="settings_import_verify_confirm">解密校验</string>
+    <string name="settings_import_mode_title">确认导入备份</string>
+    <string name="settings_import_mode_summary">备份包含 %1$d 个账号、%2$d 个 AI 配置、%3$d 条提示词、%4$d 个 2FA。</string>
+    <string name="settings_import_merge_title">合并导入（推荐）</string>
+    <string name="settings_import_merge_subtitle">保留当前金库数据，自动跳过重复条目</string>
+    <string name="settings_import_overwrite_title">整库覆盖</string>
+    <string name="settings_import_overwrite_subtitle">清空当前全部数据并替换，无法撤销</string>
+    <string name="settings_import_merge_confirm">开始合并</string>
+    <string name="settings_import_overwrite_confirm">覆盖全部数据</string>
+
+    <!-- ===== 备份服务器配置 ===== -->
+    <string name="settings_server_message">填写 HTTPS 接收地址与访问令牌。上传内容均为端侧主密码密文。</string>
+    <string name="settings_server_url_label">接收地址</string>
+    <string name="settings_server_token_label">访问令牌</string>
+    <string name="settings_server_token_keep">留空则保留已保存的令牌</string>
+    <string name="settings_server_token_hint">粘贴服务器访问令牌</string>
+
+    <!-- ===== 立即备份 ===== -->
+    <string name="settings_backup_now_message">将生成一份新的加密备份并上传到已配置的服务器。</string>
+    <string name="settings_backup_now_message_local">尚未配置服务器（地址或令牌缺失），本次只会生成本地自动备份。</string>
+    <string name="settings_backup_now_confirm">备份并上传</string>
+    <string name="settings_backup_now_busy">正在生成并上传…</string>
+
+    <!-- ===== 速填磁贴手动引导 ===== -->
+    <string name="settings_tile_guide_title">手动添加速填磁贴</string>
+    <string name="settings_tile_guide_intro">当前系统需要手动把「密盒速填」放进快捷开关区：</string>
+    <string name="settings_tile_guide_steps">1. 下拉通知栏，再下拉一次展开全部快捷开关；\n2. 点击「编辑」（铅笔图标）；\n3. 在可用磁贴中找到「密盒速填」，按住拖入快捷开关区；\n4. 点击「完成」保存。</string>
+    <string name="settings_tile_guide_footer">添加后，下拉状态栏点一下磁贴即可搜索并接力复制密码，无需切回密盒。</string>
+    <string name="settings_got_it">知道了</string>
+
+    <!-- ===== 原语级文案与提示 ===== -->
+    <string name="settings_relock_never_short">永不</string>
+    <string name="settings_duration_30s">30 秒</string>
+    <string name="settings_duration_1m">1 分钟</string>
+    <string name="settings_duration_2m">2 分钟</string>
+    <string name="settings_duration_5m">5 分钟</string>
+    <string name="settings_status_off">关闭</string>
+    <string name="settings_never">从未</string>
+    <string name="settings_status_text">上次成功：%1$s · 本地备份 %2$d 份</string>
+    <string name="settings_status_text_error">%1$s\n最近问题：%2$s</string>
+    <string name="settings_autofill_settings_toast">请在系统设置 → 密码与自动填充中选择「密盒」</string>
+    <string name="settings_tile_unsupported">当前系统不支持自动添加磁贴，请手动添加</string>
+    <string name="settings_tile_added">「密盒速填」已加入快捷设置</string>
+    <string name="settings_tile_already_added">「密盒速填」已在快捷设置中</string>
+    <string name="settings_tile_add_denied">添加被系统拒绝，请下拉状态栏点「编辑」手动添加</string>
+    <string name="settings_tile_add_unknown">磁贴添加结果未知，请检查快捷设置</string>
+    <string name="settings_tile_add_failed">无法自动添加磁贴，请下拉状态栏点「编辑」手动添加</string>
+    <string name="settings_selected">已选中</string>
+</resources>

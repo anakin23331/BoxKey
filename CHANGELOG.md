@@ -4,13 +4,50 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。本项目为 Android 应用，`versionName` 与 `versionCode` 同步递增；`versionCode` 是 Android 判断升级的唯一依据。
 
-> **日期说明**：仅 `v0.20.0` 有明确发布月（2026-12）。更早的里程碑未逐版记录发布日期，故不标注具体日期，只按版本顺序与主题归并；其中标出完整日期的个别条目来自当时的 ADR / PRD 记录。
+> **日期说明**：仅 `v0.20.0` 与 `v0.21.0` 有明确发布月（均为 2026-12）。更早的里程碑未逐版记录发布日期，故不标注具体日期，只按版本顺序与主题归并；其中标出完整日期的个别条目来自当时的 ADR / PRD 记录。
 
 ---
 
 ## [Unreleased]
 
 暂无排期变更。功能取舍请先阅读 [`docs/adr/ADR-006-功能范围-刻意不做清单.md`](docs/adr/ADR-006-功能范围-刻意不做清单.md)。
+
+---
+
+## [0.21.0] - 2026-12
+
+`versionCode = 24` · Room Schema **v10**（未变更）· `minSdk = 29` / `targetSdk = 36` · MIT License
+
+本版本不新增数据域、不改动 Room Schema，重点是把局域网工作台的密钥协商升级为真正的 ECDH 混合派生、把自动填充的浏览器校验从「包名」推进到「APK 签名证书」，并推进界面语言切换与工程可维护性。同时明确披露了局域网明文 HTTP 的主动 MITM 残余边界。
+
+### 安全
+
+- **局域网工作台 v2 密钥协商（X25519 + HKDF）**：手机端每次开服 / 轮换配对码生成临时 **RFC 7748 X25519** 密钥对，浏览器每次配对也生成自己的临时密钥对。`pinKey = PBKDF2-HMAC-SHA256(pin, salt, 50,000, 32)`，`ikm = sharedSecret ‖ pinKey`（64 B），`prk = HKDF-Extract(salt, ikm)`，`info = "boxkey-lan-v2" ‖ clientPub ‖ serverPub`，`okm = HKDF-Expand(prk, info, 68)` → `encKey`(32 B) + `macKey`(32 B) + 4 字节 SAS。
+- **彻底关闭「离线爆破 6 位 PIN」路径**：X25519 共享秘密进入 `ikm` 后，被动抓包者必须同时破解 Curve25519 CDH 与 PIN 才能得到会话密钥；v0.19 / v0.20 中「抓一个配对包即可 GPU 离线枚举 `10^6` 个 PIN」的弱点不再成立。
+- **低阶点拒绝**：`isAllZero` 以常量时间判断共享秘密是否全零，RFC 7748 §6.1 的低阶公钥攻击在手机端与浏览器端都会被拒绝。
+- **手机端人工授权门**：`/api/pair` 成功后会话处于 `pending`，`/api/vault`、`/api/totp`、`/api/push` 一律返回 `403 PENDING_APPROVAL`；手机同时显示客户端 IP 与 `XXXX-XXXX` 指纹，用户在核对一致后点「确认授权」才把 `pendingKeys` 转正为 `activeKeys`。猜中 PIN 也不再等于能读库。
+- **SAS 会话指纹**：双方各自独立派生同一份 4 字节指纹并显示为 `XXXX-XXXX`，作为带外校验通道；`info` 绑定双方公钥，中间人替换公钥必然导致指纹不同。
+- **明确披露主动 MITM 残余边界**：页面与 JS 经明文 `http://192.168.x.x` 下发且无 CA 签名证书，主动同网段攻击者可在 X25519 之前篡改 HTML/JS 或伪造 SAS 显示。已在 `SECURITY.md`、`README.md`、手机端安全提示条与 Out of Scope 条目中统一声明：**局域网工作台严格限定受信任家庭 / 私有 Wi-Fi，不可用于公共 / 共享 Wi-Fi**。
+- **浏览器 APK 签名证书钉扎（`VerificationTier`）**：新增 `BrowserSignatureVerifier` 的 4 级核验。`CERT_PINNED` 覆盖 14 个内置主流第三方浏览器（Chrome、Chrome Beta、Firefox、Firefox Beta、Firefox Nightly/Fenix、Firefox Focus、Brave、Microsoft Edge［2 份官方密钥］、DuckDuckGo、Opera、Opera Mini、Vivaldi、Tor Browser、Kiwi Browser），要求**全部活跃签名者**命中官方指纹；`SYSTEM_APP` 覆盖 11 个 OEM 预装浏览器并要求 `FLAG_SYSTEM` / `FLAG_UPDATED_SYSTEM_APP`；`TOFU_PINNED` 让用户自定义浏览器在添加时锁定单个签名指纹；无法唯一钉扎者降级为明确标注的 `INTENT_ONLY`。
+- **证书读取走运行时真实数据**：`PackageManager.GET_SIGNING_CERTIFICATES` 读取 `signingInfo.apkContentsSigners`，为空时回退 `signingCertificateHistory`；任何查询异常一律 fail-closed 到 `UNVERIFIED`，绝不「猜它是真的」。阻断「包名相同、签名不同」与「抢注未安装 OEM 包名」两类仿冒。
+- **前端模块化后仍保持零 `innerHTML`**：`tools/verify-lan-crypto.mjs` 现在逐个校验 6 个模块的语法并硬性拦截任何 `innerHTML` 回归；新增 RFC 7748 §6.1 X25519 官方向量、§5.2 迭代向量、RFC 5869 HKDF 用例 1–3、Alice/Bob `deriveEcdhSessionKeys` 一致性与 SAS 格式校验。
+- **`LanWebAssets` 占位公钥安全失败**：未传入真实 X25519 公钥时使用全零 u 坐标占位，浏览器端会得到全零共享秘密并被 `isAllZero` 拒绝握手，绝不会退化成弱加密。
+
+### 新增
+
+- **Lean Backup（精简备份）**：设置页新增 `backupExcludeImages` 开关，并显示 `BackupManager.estimatePromptImageBytes()` 估算的参考图总体积。开启后**手动导出与 7 天自动备份同时跳过提示词参考图 BLOB**，载荷写入 `"imagesOmitted": true`，让备份稳稳落在 32 MiB 上传 / 导入上限之内。
+- **Android 界面语言切换（`LocaleHelper`）**：新增 `LocaleHelper`，在 `MainActivity`、`AutofillAuthActivity`、`QuickFillActivity`、`QuickFillTileService` 与自动填充服务的 `attachBaseContext` 中包裹目标 Locale；设置页 `跟随系统 / 简体中文 / English` 持久化后即时重建界面。资源侧改为**英文默认**（`res/values/strings*.xml`）+ 简体中文覆盖（`res/values-zh/strings*.xml`，共 **595** 对词条），新增 `LocaleHelperTest` 跨全部资源文件对键集合、去重与格式化占位符做强一致校验。
+- **英文资源覆盖范围**：本次迁移完整覆盖全部核心主流程——建库向导（`SetupScreen`）、锁屏（`LockScreen`）、主界面（`ui/home/*`）、设置与全部弹窗/诊断面板（`ui/settings/*`）、局域网工作台手机端（`LanTransferScreen`）、密码体检（`PasswordAuditScreen`）、回收站（`TrashScreen`）、系统自动填充（`AutofillPick/SaveScreens`）与状态栏速填浮层（`QuickFillSheetContent/RowCards`）；二级条目详情/编辑页与少数 ViewModel 动态提示仍保留内联中文，已在 `README.md` / `README_EN.md` 如实说明。
+- **独立第三方审计状态声明**：`README.md` 新增「已知局限与使用权衡」章节，`SECURITY.md` 新增「审计状态」小节，明确写明「单人维护、尚未经过独立第三方安全审计」，并指引用户自行核对源码、验证构建产物哈希。
+
+### 变更
+
+- **前端拆分 6 个模块**：`assets/lan/` 从 `index.html` / `styles.css` / `app.js` 三个文件细分为 `crypto.js`、`i18n.js`、`ui-core.js`、`render-detail.js`、`render-boards.js`、`app.js`（各约 16–33 KB），由 `LanWebAssets.SCRIPT_BUNDLE` 按固定依赖顺序拼装。
+- **Kotlin 侧拆分 5 个超大文件**：`HomeScreen.kt`、`SettingsScreen.kt`、`AutofillAuthActivity.kt`、`TotpEditScreen.kt`、`QuickFillActivity.kt` 各自拆为内聚子模块（每个约 12–48 KB），降低维护与社区评审成本；拆分不改变任何运行时行为。
+- **局域网 KDF 迭代次数 20,000 → 50,000**：`LanCrypto.KDF_ITERATIONS` 同步到手机端与浏览器纯 JS 端，仍保持在浏览器中可接受的配对等待时间内；`SECURITY.md` 用新的「LAN Workbench v2 威胁模型」小节解释了为何安全预算不再主要依赖迭代次数。
+- **版本号**：`versionName = 0.21.0` / `versionCode = 24`；Room Schema 保持 `v10`，无迁移。
+- **文档体系双语化**：新增 [`README_EN.md`](README_EN.md) 作为英文对应版，`README.md` 标题下新增 `[简体中文](README.md) · [English](README_EN.md)` 切换器与 GitHub Releases 下载徽章；`SECURITY.md` 版本表、密码学原语表、Autofill 核验表与构建验证命令同步到 v0.21.0。
+- **诚实的语言支持说明**：明确区分「局域网工作台与全部 Android 主流程均已完整双语（595 对词条）」与「二级详情/编辑页与少数 ViewModel 提示仍待后续迁移」，见 `README.md` 与 `README_EN.md`。
 
 ---
 
@@ -164,10 +201,11 @@
 
 ## 版本对照
 
-仅 `v0.20.0` 的 `versionCode`（`23`）与 Room Schema（`v10`）为当前仓库中的确定值。更早版本只保证**能从 v1 逐级迁移到 v10**，其具体的 `versionCode` / Schema 快照请查阅对应的 git tag。
+`v0.20.0`（`versionCode 23`）与 `v0.21.0`（`versionCode 24`）的 `versionCode` 与 Room Schema（`v10`）为当前仓库中的确定值。更早版本只保证**能从 v1 逐级迁移到 v10**，其具体的 `versionCode` / Schema 快照请查阅对应的 git tag。
 
 | 版本 | 主题 |
 |---|---|
+| 0.21.0（`versionCode 24` · Schema v10） | 局域网 v2（X25519 + HKDF + SAS + 手机端授权）、浏览器 APK 签名钉扎、Lean Backup、`LocaleHelper` 部分英文化、双语文档与前端 / 屏幕模块化 |
 | 0.20.0（`versionCode 23` · Schema v10） | 三栏局域网工作台、首页顶栏入口、MIT 开源与工程化 |
 | 0.19.0 | 局域网加密工作台、速填磁贴与零明文接力、全局拼音搜索、密码历史 / 敏感字段 / 恢复码 |
 | 0.18.0 | 14 点深度安全加固与自动填充隔离、回收站与批量操作 |
@@ -181,12 +219,13 @@
 - [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)
 - [语义化版本](https://semver.org/lang/zh-CN/)
 - 仓库：`https://github.com/anakin23331/BoxKey`
-- 版本对比：`https://github.com/anakin23331/BoxKey/compare/v0.19.0...v0.20.0`
+- 版本对比：`https://github.com/anakin23331/BoxKey/compare/v0.20.0...v0.21.0`
 - 安全策略：[`SECURITY.md`](SECURITY.md)
 - 贡献指南：[`CONTRIBUTING.md`](CONTRIBUTING.md)
 - 架构决策记录：[`docs/adr/README.md`](docs/adr/README.md)
 
-[Unreleased]: https://github.com/anakin23331/BoxKey/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/anakin23331/BoxKey/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/anakin23331/BoxKey/releases/tag/v0.21.0
 [0.20.0]: https://github.com/anakin23331/BoxKey/releases/tag/v0.20.0
 [0.19.0]: https://github.com/anakin23331/BoxKey/releases/tag/v0.19.0
 [0.18.0]: https://github.com/anakin23331/BoxKey/releases/tag/v0.18.0

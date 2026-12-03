@@ -59,9 +59,14 @@ class BackupManager(private val db: BoxKeyDatabase) {
 
     // ---------- 导出 ----------
 
-    /** 手动导出：每次新鲜随机盐 + 主密码派生 KEK（ADR-003 原行为，未改动）。 */
-    suspend fun export(password: String): String {
-        val payload = buildPayload()
+    /**
+     * 手动导出：每次新鲜随机盐 + 主密码派生 KEK（ADR-003 原行为）。
+     *
+     * [includePromptImages] 默认 true，与历史行为完全一致；设为 false 时走「精简备份」，
+     * 不把提示词参考图（BLOB）写进载荷，用于把备份压回 32 MiB 上传/导入上限以内。
+     */
+    suspend fun export(password: String, includePromptImages: Boolean = true): String {
+        val payload = buildPayload(includePromptImages)
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val chars = password.toCharArray()
         val payloadBytes = payload.toByteArray(Charsets.UTF_8)
@@ -81,9 +86,16 @@ class BackupManager(private val db: BoxKeyDatabase) {
     /**
      * 自动备份（ADR-008）：用解锁时派生的 KEK 直接封装，盐与迭代次数复用库内 KDF 参数。
      * 不接触主密码，产物格式与 [export] 完全一致 —— 恢复流程不变。
+     *
+     * [includePromptImages] 语义同 [export]：默认 true 保持老行为，false 时产出精简备份。
      */
-    suspend fun exportWithKek(kek: ByteArray, salt: ByteArray, iterations: Int): String {
-        val payloadBytes = buildPayload().toByteArray(Charsets.UTF_8)
+    suspend fun exportWithKek(
+        kek: ByteArray,
+        salt: ByteArray,
+        iterations: Int,
+        includePromptImages: Boolean = true
+    ): String {
+        val payloadBytes = buildPayload(includePromptImages).toByteArray(Charsets.UTF_8)
         return try {
             BackupEnvelope.seal(
                 payloadUtf8 = payloadBytes,
@@ -97,7 +109,7 @@ class BackupManager(private val db: BoxKeyDatabase) {
         }
     }
 
-    private suspend fun buildPayload(): String {
+    private suspend fun buildPayload(includePromptImages: Boolean): String {
         val accountDao = db.accountDao()
         val fieldDao = db.customFieldDao()
         val aiDao = db.aiConfigDao()
@@ -184,8 +196,11 @@ class BackupManager(private val db: BoxKeyDatabase) {
             val fields = JSONArray()
             w.fields.forEach { f -> fields.put(JSONObject().put("name", f.name).put("value", f.value)) }
             val imgs = JSONArray()
-            w.images.sortedBy { it.sort }.forEach { img ->
-                imgs.put(Base64.getEncoder().encodeToString(img.image))
+            // 精简备份：直接留空数组，绝不 Base64 编码 BLOB（图片本身就是体积大头）
+            if (includePromptImages) {
+                w.images.sortedBy { it.sort }.forEach { img ->
+                    imgs.put(Base64.getEncoder().encodeToString(img.image))
+                }
             }
             prompts.put(
                 JSONObject()
@@ -233,7 +248,7 @@ class BackupManager(private val db: BoxKeyDatabase) {
             )
         }
 
-        return JSONObject()
+        val root = JSONObject()
             .put("format", FORMAT)
             .put("schemaVersion", PAYLOAD_VERSION)
             .put("exportedAt", System.currentTimeMillis())
@@ -242,9 +257,21 @@ class BackupManager(private val db: BoxKeyDatabase) {
             .put("aiConfigs", aiConfigs)
             .put("prompts", prompts)
             .put("totps", totps)
-            // 不缩进：备份常含 Base64 图片，缩进会显著增大文件体积（v8）
-            .toString()
+        // 精简备份标记：老导入器直接忽略未知键，新导入器可据此提示「本份备份不含参考图」
+        if (!includePromptImages) root.put("imagesOmitted", true)
+        // 不缩进：备份常含 Base64 图片，缩进会显著增大文件体积（v8）
+        return root.toString()
     }
+
+    /**
+     * 估算当前库内未删除提示词参考图的总字节数（供设置页决定是否开启精简备份）。
+     *
+     * 走与导出相同的 `promptDao.observeAll("")` 查询，
+     * 因此统计口径与真正会写进备份的图片完全一致（不含软删除条目）。
+     */
+    suspend fun estimatePromptImageBytes(): Long =
+        db.promptDao().observeAll("").first()
+            .sumOf { full -> full.images.sumOf { it.image.size.toLong() } }
 
     /** 有分组时写 groupName，未分组则省略该键（避免 JSON null 在 Android optString 下变成 "null"）。 */
     private fun JSONObject.putGroupName(groupId: Long?, groupIdToName: Map<Long, String>): JSONObject {

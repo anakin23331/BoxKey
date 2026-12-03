@@ -49,12 +49,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.boxkey.vault.BoxKeyApp
+import com.boxkey.vault.R
 import com.boxkey.vault.findMainActivity
 import com.boxkey.vault.qr.QrEncoder
 import com.boxkey.vault.qr.QrMatrix
@@ -152,14 +154,14 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.common_back),
                             tint = c.textPrimary
                         )
                     }
                 },
                 title = {
                     Text(
-                        "局域网工作台",
+                        stringResource(R.string.lan_title),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.4).sp,
@@ -168,7 +170,9 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                 },
                 actions = {
                     BkPill(
-                        text = if (state.running) "加密运行中" else "未开启",
+                        text = stringResource(
+                            if (state.running) R.string.lan_status_running else R.string.lan_status_stopped
+                        ),
                         style = if (state.running) PillStyle.OK else PillStyle.MUT
                     )
                     Spacer(Modifier.width(12.dp))
@@ -185,6 +189,21 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (state.running) {
+                /* ---------- 新设备审批（最高优先级，置于最顶部） ---------- */
+                val pendingIp = state.pendingClientIp
+                val pendingFingerprint = state.pendingFingerprint
+                if (pendingIp != null && pendingFingerprint != null) {
+                    LanApprovalCard(
+                        clientIp = pendingIp,
+                        fingerprint = pendingFingerprint,
+                        onReject = { server.rejectPendingClient() },
+                        onApprove = { server.approvePendingClient() }
+                    )
+                }
+
+                /* ---------- 主动防御边界提示 ---------- */
+                LanSecurityNotice()
+
                 /* ---------- 访问地址与二维码 ---------- */
                 BkGroupCard {
                     Column(
@@ -193,13 +212,13 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "电脑访问地址",
+                                stringResource(R.string.lan_address_label),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = c.textTertiary,
                                 modifier = Modifier.weight(1f)
                             )
-                            BkPill("端到端加密", PillStyle.OK)
+                            BkPill(stringResource(R.string.lan_badge_encrypted), PillStyle.OK)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -215,12 +234,12 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                                 onCopy = {
                                     copyToClipboard(
                                         context,
-                                        "局域网工作台地址",
+                                        context.getString(R.string.lan_clip_label),
                                         state.url,
                                         sensitive = false
                                     )
                                 },
-                                contentDescription = "复制访问地址"
+                                contentDescription = stringResource(R.string.lan_copy_address)
                             )
                         }
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -266,7 +285,7 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                             }
                         }
                         Text(
-                            "电脑端若支持扫码可直接带入配对码，或手动在浏览器输入上方地址",
+                            stringResource(R.string.lan_qr_hint),
                             fontSize = 11.5.sp,
                             color = c.textSecondary,
                             textAlign = TextAlign.Center,
@@ -284,14 +303,17 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "6 位配对码",
+                                stringResource(R.string.lan_pin_label),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = c.textTertiary,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "剩余 ${formatCountdown(remainingMs)}",
+                                text = stringResource(
+                                    R.string.lan_pin_remaining,
+                                    formatCountdown(remainingMs)
+                                ),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = c.monoFamily,
@@ -322,7 +344,7 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                                     .padding(12.dp)
                             ) {
                                 Text(
-                                    "配对码错误已达 5 次，已自动锁定，请点击刷新配对码解锁",
+                                    stringResource(R.string.lan_pin_locked),
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = c.danger,
@@ -332,19 +354,19 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             BkSecondaryButton(
-                                text = "刷新配对码",
+                                text = stringResource(R.string.lan_refresh_pin),
                                 onClick = { server.regeneratePin() },
                                 leadingIcon = Icons.Filled.Refresh,
                                 modifier = Modifier.weight(1f)
                             )
                             BkSecondaryButton(
-                                text = "+5 分钟",
+                                text = stringResource(R.string.lan_extend_five_minutes),
                                 onClick = { server.extendMinutes(5) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
                         Text(
-                            "配对码只在本机屏幕显示；刷新后已配对的电脑会立即失效",
+                            stringResource(R.string.lan_pin_notice),
                             fontSize = 11.5.sp,
                             color = c.textTertiary,
                             lineHeight = 16.5.sp
@@ -354,7 +376,7 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
 
                 /* ---------- 安全与连接状态 ---------- */
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BkSectionLabel("安全与连接")
+                    BkSectionLabel(stringResource(R.string.lan_section_security))
                     BkGroupCard {
                         Row(
                             Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -362,14 +384,14 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "允许电脑推送新条目到手机",
+                                    stringResource(R.string.lan_allow_push_title),
                                     fontSize = 14.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = c.textPrimary
                                 )
                                 Spacer(Modifier.height(2.5.dp))
                                 Text(
-                                    "关闭后电脑端只能查看与复制，不能写入新条目",
+                                    stringResource(R.string.lan_allow_push_desc_running),
                                     fontSize = 12.sp,
                                     color = c.textSecondary,
                                     lineHeight = 16.5.sp
@@ -396,16 +418,20 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                             )
                             Spacer(Modifier.width(9.dp))
                             Text(
-                                text = state.connectedClientIp?.let { "已连接：$it" }
-                                    ?: "等待电脑浏览器连接…",
+                                text = connectedLabel(state.connectedClientIp, state.connectedFingerprint),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = if (state.connectedClientIp != null) {
                                     c.textPrimary
                                 } else {
                                     c.textSecondary
-                                }
+                                },
+                                modifier = Modifier.weight(1f),
+                                lineHeight = 18.sp
                             )
+                            if (state.connectedClientIp != null && state.connectedFingerprint != null) {
+                                BkPill(stringResource(R.string.lan_fingerprint_verified), PillStyle.OK)
+                            }
                         }
                     }
                 }
@@ -413,7 +439,7 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                 /* ---------- 实时操作审计 ---------- */
                 if (state.logs.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        BkSectionLabel("实时操作审计")
+                        BkSectionLabel(stringResource(R.string.lan_section_audit))
                         BkGroupCard {
                             val recent = state.logs.takeLast(10)
                             recent.forEachIndexed { index, log ->
@@ -454,9 +480,9 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
 
                 /* ---------- 立即停止 ---------- */
                 BkDangerBlock(
-                    title = "停止后将立即销毁密钥",
-                    desc = "关闭局域网端口、断开已配对的电脑并清零内存中的会话密钥，需重新开启才能继续传密。",
-                    buttonText = "立即停止服务并销毁密钥",
+                    title = stringResource(R.string.lan_stop_title),
+                    desc = stringResource(R.string.lan_stop_desc),
+                    buttonText = stringResource(R.string.lan_stop_button),
                     onButton = { server.stop() }
                 )
             } else {
@@ -479,21 +505,20 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                             Spacer(Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    "手机 ↔ 电脑，同一 Wi-Fi 直连",
+                                    stringResource(R.string.lan_intro_title),
                                     fontSize = 14.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = c.textPrimary
                                 )
                                 Text(
-                                    "不经过任何公网服务器",
+                                    stringResource(R.string.lan_intro_subtitle),
                                     fontSize = 11.5.sp,
                                     color = c.textTertiary
                                 )
                             }
                         }
                         Text(
-                            "手机与电脑连接同一 Wi-Fi，电脑浏览器打开地址并输入配对码，全程应用层 " +
-                                "ChaCha20 + HMAC-SHA256 端到端加密，不经任何公网云端。",
+                            stringResource(R.string.lan_intro_desc),
                             fontSize = 13.sp,
                             color = c.textSecondary,
                             lineHeight = 20.sp
@@ -506,7 +531,7 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                                 .padding(horizontal = 12.dp, vertical = 9.dp)
                         ) {
                             Text(
-                                "抓包只能看到密文；配对码错误 5 次即自动锁定",
+                                stringResource(R.string.lan_intro_secure_hint),
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = c.ok
@@ -517,7 +542,7 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
 
                 /* ---------- 未运行：推送权限 ---------- */
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BkSectionLabel("推送权限")
+                    BkSectionLabel(stringResource(R.string.lan_section_push))
                     BkGroupCard {
                         Row(
                             Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -525,14 +550,14 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "允许电脑推送新条目到手机",
+                                    stringResource(R.string.lan_allow_push_title),
                                     fontSize = 14.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = c.textPrimary
                                 )
                                 Spacer(Modifier.height(2.5.dp))
                                 Text(
-                                    "电脑浏览器可直接把账号、AI 配置与提示词写入手机密盒",
+                                    stringResource(R.string.lan_allow_push_desc_stopped),
                                     fontSize = 12.sp,
                                     color = c.textSecondary,
                                     lineHeight = 16.5.sp
@@ -548,7 +573,7 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                 }
 
                 BkPrimaryButton(
-                    text = "开启局域网工作台",
+                    text = stringResource(R.string.lan_start_button),
                     onClick = { server.start(vault, allowPush) }
                 )
 
@@ -576,7 +601,7 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                 }
 
                 Text(
-                    "离开本页将立即停服并销毁会话密钥",
+                    stringResource(R.string.lan_leave_notice),
                     fontSize = 11.5.sp,
                     color = c.textTertiary,
                     textAlign = TextAlign.Center,
@@ -592,6 +617,134 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
 /** 6 位配对码分两段展示（如 `482 913`），便于对照浏览器输入。 */
 private fun formatPin(pin: String): String =
     if (pin.length == 6) "${pin.substring(0, 3)} ${pin.substring(3)}" else pin
+
+/** 连接状态行文案：有指纹时一并展示，形成「IP · 指纹」的核对徽标。 */
+@Composable
+private fun connectedLabel(clientIp: String?, fingerprint: String?): String = when {
+    clientIp == null -> stringResource(R.string.lan_connected_waiting)
+    fingerprint == null -> stringResource(R.string.lan_connected_ip, clientIp)
+    else -> stringResource(R.string.lan_connected_ip_fingerprint, clientIp, fingerprint)
+}
+
+/**
+ * 常驻安全边界提示。
+ *
+ * 明确区分「已解决的被动抓包风险」与「HTTP 明文仍存在的主动劫持风险」，
+ * 避免用户把「有加密」误读成「公网也安全」，同时引导其核对 SAS 指纹。
+ */
+@Composable
+private fun LanSecurityNotice() {
+    val c = BkTheme.colors
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.warnSoft)
+            .border(0.75.dp, c.warn.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 13.dp, vertical = 11.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.lan_notice_private_wifi),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = c.warn,
+            lineHeight = 17.5.sp
+        )
+    }
+}
+
+/**
+ * 「新设备请求连接」审批卡片。
+ *
+ * 指纹是本机与浏览器**各自独立算出的同一份 SAS**：只有真正的端到端密钥一致才会显示
+ * 相同的 `XXXX-XXXX`。用户必须肉眼比对一致后点「确认授权」，服务端才把该会话放行。
+ */
+@Composable
+private fun LanApprovalCard(
+    clientIp: String,
+    fingerprint: String,
+    onReject: () -> Unit,
+    onApprove: () -> Unit
+) {
+    val c = BkTheme.colors
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.accentSoft)
+            .border(1.dp, c.accent.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+            .padding(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.lan_approval_title),
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = c.accent,
+                    modifier = Modifier.weight(1f)
+                )
+                BkPill(stringResource(R.string.lan_approval_pending), PillStyle.WARN)
+            }
+            Text(
+                text = stringResource(R.string.lan_approval_source_ip, clientIp),
+                fontSize = 12.sp,
+                fontFamily = c.monoFamily,
+                color = c.textSecondary
+            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(c.surface)
+                    .border(
+                        0.75.dp,
+                        c.accent.copy(alpha = 0.3f),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .padding(vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    stringResource(R.string.lan_approval_fingerprint_label),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = c.textTertiary
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = fingerprint,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = c.monoFamily,
+                    letterSpacing = 3.sp,
+                    color = c.textPrimary,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Text(
+                text = stringResource(R.string.lan_approval_hint),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = c.textSecondary,
+                lineHeight = 18.sp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BkSecondaryButton(
+                    text = stringResource(R.string.lan_approval_reject),
+                    onClick = onReject,
+                    modifier = Modifier.weight(1f)
+                )
+                BkPrimaryButton(
+                    text = stringResource(R.string.lan_approval_approve),
+                    onClick = onApprove,
+                    modifier = Modifier.weight(1f),
+                    height = 44.dp
+                )
+            }
+        }
+    }
+}
 
 /** 剩余毫秒 → `mm:ss`（到期后固定显示 `00:00`）。 */
 private fun formatCountdown(remainingMs: Long): String {

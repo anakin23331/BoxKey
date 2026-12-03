@@ -1,5 +1,6 @@
 package com.boxkey.vault.autofill
 
+import android.content.Context
 import android.content.IntentSender
 import android.os.Build
 import android.os.CancellationSignal
@@ -19,6 +20,7 @@ import com.boxkey.vault.crypto.TotpAlgorithm
 import com.boxkey.vault.crypto.TotpGenerator
 import com.boxkey.vault.data.GroupFilter
 import com.boxkey.vault.di.AppContainer
+import com.boxkey.vault.util.LocaleHelper
 import com.boxkey.vault.vault.VaultState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +67,14 @@ private const val CROSS_ORIGIN_TITLE_SHORT = "跨域核对"
  *   （`canOfferSave`）才挂 `SaveInfo`，避免在伪冒 / 明文 / 跨域来源上诱导用户误存。
  */
 class BoxKeyAutofillService : AutofillService() {
+
+    /**
+     * 自动填充服务由系统绑定，生命周期独立于任何 Activity：必须自己套用界面语言，
+     * 否则下拉候选与内联芯片会一直停留在系统语言。
+     */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase))
+    }
 
     /**
      * 服务自有作用域：与 `AppContainer.appScope` 隔离。
@@ -138,10 +148,13 @@ class BoxKeyAutofillService : AutofillService() {
 
         // 用户在设置里显式添加的受信任浏览器：与内置浏览器包名同等对待。
         val extraBrowsers = container.settings.customBrowserPackages.value
+        // 自定义浏览器的 TOFU 签名指纹：包名相同但签名被换掉的 APK 必须核验失败。
+        val customCertPins = container.settings.customBrowserCertPins.value
 
         // 可信度必须经过「浏览器真伪核验」：光看包名是不是在浏览器表里，挡不住
-        // 「把自己包名改成 com.vivo.browser 的侧载应用」伪造 webDomain 骗取免确认直出。
-        val trust = assessVerifiedOriginTrust(parsed, extraBrowsers)
+        // 「把自己包名改成 com.vivo.browser 的侧载应用」伪造 webDomain 骗取免确认直出；
+        // 也挡不住「包名改成 com.android.chrome、签名却是攻击者自己的」签名仿冒。
+        val trust = assessVerifiedOriginTrust(parsed, extraBrowsers, customCertPins)
         // 危险协议（`javascript:` / `file:` / `data:` …）：不是网页，也没有可信来源，
         // 连「解锁密盒」入口都不该弹 —— 直接静默收场。
         if (isDangerousOrigin(parsed, trust)) return null
@@ -165,6 +178,7 @@ class BoxKeyAutofillService : AutofillService() {
                 sourceHint,
                 savePromptEnabled,
                 extraBrowsers,
+                customCertPins,
                 inlineChips
             )
         }
@@ -197,7 +211,8 @@ class BoxKeyAutofillService : AutofillService() {
      */
     private fun assessVerifiedOriginTrust(
         parsed: ParsedAutofillStructure,
-        extraBrowsers: Set<String>
+        extraBrowsers: Set<String>,
+        customCertPins: Map<String, String> = emptyMap()
     ): AutofillMatcher.OriginTrust {
         val raw = AutofillMatcher.assessOriginTrust(
             parsed.webDomain,
@@ -209,7 +224,13 @@ class BoxKeyAutofillService : AutofillService() {
             raw == AutofillMatcher.OriginTrust.TRUSTED_BROWSER_LOCAL_HTTP
         if (!browserTrust) return raw
 
-        return if (BrowserSignatureVerifier.isVerifiedBrowser(this, parsed.appPackage, extraBrowsers)) {
+        val tier = BrowserSignatureVerifier.verifyBrowser(
+            this,
+            parsed.appPackage,
+            extraBrowsers,
+            customCertPins
+        )
+        return if (tier != VerificationTier.UNVERIFIED) {
             raw
         } else {
             AutofillMatcher.OriginTrust.EMBEDDED_WEBVIEW_IN_APP
@@ -319,11 +340,12 @@ class BoxKeyAutofillService : AutofillService() {
         sourceHint: String,
         savePromptEnabled: Boolean,
         extraBrowsers: Set<String>,
+        customCertPins: Map<String, String>,
         inlineChips: InlineChipBuilder?
     ): FillResponse? {
         // 解锁态也要重新评估：免确认直出的候选完全取决于来源可信度，绝不能在
         // 公网 HTTP / 内嵌 WebView / 伪冒浏览器上把明文密码或 2FA 码直接塞进下拉项。
-        val trust = assessVerifiedOriginTrust(parsed, extraBrowsers)
+        val trust = assessVerifiedOriginTrust(parsed, extraBrowsers, customCertPins)
 
         // 只有 2FA 字段、或焦点明确停在验证码框上，才走动态码模式：
         // 登录页里那个「短信验证码」输入框不该让用户看到账号列表。
@@ -628,10 +650,11 @@ class BoxKeyAutofillService : AutofillService() {
         // 保存链路必须与填充链路用同一份「受信任浏览器」配置：否则用户在自定义浏览器里
         // 保存的账号，下一次填充又会被判成「内嵌 WebView」而拿不到候选。
         val extraBrowsers = container.settings.customBrowserPackages.value
+        val customCertPins = container.settings.customBrowserCertPins.value
 
         // 保存链路同样要过浏览器真伪核验：伪冒的 `com.vivo.browser` 提交上来的「密码」
         // 一旦进队列，认证页就会拿它去覆盖同名真实账号。
-        val trust = assessVerifiedOriginTrust(parsed, extraBrowsers)
+        val trust = assessVerifiedOriginTrust(parsed, extraBrowsers, customCertPins)
         // 高危来源 / 跨域表单提交上来的「密码」一律静默丢弃：
         // 公网明文 HTTP 可被中间人改写页面，内嵌 WebView 与伪冒浏览器（已被降级为
         // EMBEDDED_WEBVIEW_IN_APP）可能是恶意 App 伪造域名，非法协议（`javascript:` / `file:`）

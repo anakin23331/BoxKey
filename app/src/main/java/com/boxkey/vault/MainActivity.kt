@@ -24,8 +24,18 @@ import com.boxkey.vault.data.ThemeMode
 import com.boxkey.vault.di.AppContainer
 import com.boxkey.vault.ui.BoxKeyRoot
 import com.boxkey.vault.ui.theme.BoxKeyTheme
+import com.boxkey.vault.util.LocaleHelper
 
 class MainActivity : FragmentActivity() {
+
+    /**
+     * 界面语言入口：在所有资源解析前套用用户选择的 Locale。
+     *
+     * 必须早于 `super.onCreate` / `setContent`，否则首个组合仍会用系统语言取字符串。
+     */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase))
+    }
 
     /** 外部系统界面（SAF / 相册选图 / 权限弹窗）期间持有的重锁豁免，确保 begin/end 严格成对。 */
     private var externalExemptionHeld = false

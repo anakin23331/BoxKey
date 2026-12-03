@@ -1,11 +1,13 @@
 package com.boxkey.vault.quickfill
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.boxkey.vault.R
+import com.boxkey.vault.util.LocaleHelper
 
 /**
  * 下拉状态栏「密盒速填」磁贴：国产 App 屏蔽自动填充时的零切屏入口。
@@ -16,6 +18,11 @@ import com.boxkey.vault.R
  */
 class QuickFillTileService : TileService() {
 
+    /** 磁贴文案走系统 UI，必须在绑定后立刻套用用户选择的语言。 */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase))
+    }
+
     /** 每次展开状态栏都把磁贴复位：避免系统残留上一次点击的激活态，误导用户以为功能常开。 */
     override fun onStartListening() {
         super.onStartListening()
@@ -24,7 +31,7 @@ class QuickFillTileService : TileService() {
         tile.label = getString(R.string.quick_fill_tile_label)
         // 副标题从 Android 10 起才支持，低版本设了也不显示，故按 SDK 分支避免无谓调用。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = "搜索并接力复制"
+            tile.subtitle = getString(R.string.quick_fill_tile_subtitle)
         }
         tile.updateTile()
     }

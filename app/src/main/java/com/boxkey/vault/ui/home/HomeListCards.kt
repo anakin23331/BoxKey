@@ -1,0 +1,698 @@
+package com.boxkey.vault.ui.home
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.boxkey.vault.R
+import com.boxkey.vault.crypto.TotpAlgorithm
+import com.boxkey.vault.crypto.TotpCode
+import com.boxkey.vault.crypto.TotpGenerator
+import com.boxkey.vault.data.db.AccountWithTags
+import com.boxkey.vault.data.db.AiConfigWithTags
+import com.boxkey.vault.data.db.PromptSummary
+import com.boxkey.vault.data.db.PromptType
+import com.boxkey.vault.data.db.TotpEntry
+import com.boxkey.vault.ui.components.BkAvatar
+import com.boxkey.vault.ui.components.BkCopyButton
+import com.boxkey.vault.ui.components.BkPill
+import com.boxkey.vault.ui.components.GroupPill
+import com.boxkey.vault.ui.components.PillStyle
+import com.boxkey.vault.ui.theme.BkMotion
+import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.tactileClickable
+import com.boxkey.vault.ui.theme.tactileCombinedClickable
+import kotlinx.coroutines.delay
+
+/* ============ 2FA 卡片（整卡点击即复制 + 联动绿色态变反馈 + 显式菜单入口） ============ */
+
+@Composable
+internal fun TotpCard(
+    entry: TotpEntry,
+    groupName: String?,
+    nowMs: Long,
+    onCopy: (String) -> Unit,
+    onMenu: () -> Unit,
+    /** 非空时整卡点按改为进入详情（聚合搜索页用），复制仍由卡内一键复制按钮承担。 */
+    onOpen: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {}
+) {
+    val c = BkTheme.colors
+    val haptics = LocalHapticFeedback.current
+    val period = entry.period.coerceAtLeast(1)
+    val periodMs = period * 1000L
+    // 与 TotpGenerator 完全一致的整数窗口计算：floorDiv / floorMod，跨窗口瞬间不抖动
+    val window = Math.floorDiv(nowMs / 1000L, period.toLong())
+    val elapsedMs = Math.floorMod(nowMs, periodMs)
+
+    val totp: TotpCode? = remember(entry.secret, entry.algorithm, entry.digits, entry.period, window) {
+        runCatching {
+            TotpGenerator.generateCode(
+                secret = entry.secret,
+                nowMs = window * periodMs,
+                period = period,
+                digits = entry.digits,
+                algorithm = TotpAlgorithm.from(entry.algorithm)
+            )
+        }.getOrNull()
+    }
+
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1400)
+            copied = false
+        }
+    }
+
+    fun triggerCopy() {
+        totp?.let {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onCopy(it.code)
+            copied = true
+        }
+    }
+
+    val remainingMs = periodMs - elapsedMs
+    val remaining = ((remainingMs + 999) / 1000L).toInt().coerceIn(1, period)
+    val progress = remainingMs.toFloat() / periodMs.toFloat()
+    val urgent = remaining <= 5
+
+    // 只在最后 5 秒预览下一周期码：key 含 window + urgent，每个周期最多算 1 次
+    val nextTotp: TotpCode? = remember(
+        entry.secret,
+        entry.algorithm,
+        entry.digits,
+        entry.period,
+        window,
+        urgent
+    ) {
+        if (!urgent) {
+            null
+        } else {
+            runCatching {
+                TotpGenerator.generateCode(
+                    secret = entry.secret,
+                    nowMs = (window + 1L) * periodMs,
+                    period = period,
+                    digits = entry.digits,
+                    algorithm = TotpAlgorithm.from(entry.algorithm)
+                )
+            }.getOrNull()
+        }
+    }
+
+    var nextCopied by remember { mutableStateOf(false) }
+    LaunchedEffect(nextCopied) {
+        if (nextCopied) {
+            delay(1400)
+            nextCopied = false
+        }
+    }
+    // 跨周期立刻收掉「已复制下一码」态，避免新码显示成旧的复制反馈
+    LaunchedEffect(window) { nextCopied = false }
+
+    // 退场动画期间 nextTotp 已为 null，用最后一次有效值撑住收起过程，内容不瞬间消失
+    var lastNextTotp by remember { mutableStateOf<TotpCode?>(null) }
+    LaunchedEffect(nextTotp) {
+        if (nextTotp != null) lastNextTotp = nextTotp
+    }
+
+    val codeColor by animateColorAsState(
+        targetValue = when {
+            copied -> c.ok
+            urgent -> c.danger
+            else -> c.textPrimary
+        },
+        animationSpec = tween(260),
+        label = "totpCodeColor"
+    )
+
+    val untitledTotp = stringResource(R.string.home_totp_untitled)
+    val subtitle = entry.account.takeIf { it.isNotBlank() }
+        ?: entry.notes?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.home_totp_tap_to_copy)
+
+    val marked = selectionMode && selected
+    val cardBg by animateColorAsState(
+        targetValue = when {
+            marked -> c.accentSoft.copy(alpha = 0.25f)
+            copied -> c.okSoft.copy(alpha = if (c.isDark) 0.22f else 0.45f)
+            else -> c.surface
+        },
+        animationSpec = tween(200),
+        label = "totpCardBg"
+    )
+    val cardBorder by animateColorAsState(
+        targetValue = when {
+            marked -> c.accent
+            copied -> c.ok.copy(alpha = 0.55f)
+            else -> c.border
+        },
+        animationSpec = tween(200),
+        label = "totpCardBorder"
+    )
+    val cardBorderWidth by animateDpAsState(
+        targetValue = if (marked || copied) 1.2.dp else 0.5.dp,
+        animationSpec = tween(180),
+        label = "totpCardBorderWidth"
+    )
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = cardBg,
+        border = BorderStroke(cardBorderWidth, cardBorder),
+        shadowElevation = if (c.isDark) 0.dp else 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .tactileCombinedClickable(
+                onClick = {
+                    if (selectionMode) {
+                        onToggleSelect()
+                    } else {
+                        val open = onOpen
+                        if (open != null) open() else triggerCopy()
+                    }
+                },
+                onLongClick = if (selectionMode) null else onMenu
+            )
+    ) {
+        Row(
+            Modifier.padding(
+                start = if (selectionMode) 11.dp else 14.dp,
+                end = 8.dp,
+                top = 13.dp,
+                bottom = 13.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AnimatedVisibility(
+                visible = selectionMode,
+                enter = expandHorizontally(BkMotion.smooth()) + fadeIn(tween(160)),
+                exit = shrinkHorizontally(BkMotion.smooth()) + fadeOut(tween(120))
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SelectionIndicator(selected = selected)
+                    Spacer(Modifier.width(10.dp))
+                }
+            }
+            BkAvatar(name = entry.issuer.ifBlank { "2FA" }, size = 44.dp, pinned = entry.pinned)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = entry.issuer.ifBlank { untitledTotp },
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (groupName != null) {
+                        GroupPill(name = groupName, compact = true)
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = c.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(5.dp))
+                AnimatedContent(
+                    targetState = totp?.formatted ?: "— — —",
+                    transitionSpec = {
+                        (slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(180)))
+                            .togetherWith(slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(120)))
+                    },
+                    label = "totpCode"
+                ) { formatted ->
+                    Text(
+                        text = formatted,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = c.monoFamily,
+                        letterSpacing = 1.5.sp,
+                        color = codeColor
+                    )
+                }
+                AnimatedVisibility(
+                    visible = urgent && nextTotp != null,
+                    enter = expandVertically(BkMotion.smooth()) + fadeIn(tween(180)),
+                    exit = shrinkVertically(BkMotion.smooth()) + fadeOut(tween(130))
+                ) {
+                    val next = nextTotp ?: lastNextTotp
+                    if (next != null) {
+                        Row(
+                            Modifier
+                                .padding(top = 5.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (nextCopied) c.okSoft else c.surfaceMuted)
+                                .then(
+                                    if (selectionMode) {
+                                        Modifier
+                                    } else {
+                                        // 多选态不可复制，避免误触卡片的当前码复制
+                                        Modifier.tactileClickable(pressedScale = 0.94f) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onCopy(next.code)
+                                            nextCopied = true
+                                        }
+                                    }
+                                )
+                                .padding(horizontal = 7.dp, vertical = 2.5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (nextCopied) {
+                                    stringResource(R.string.home_totp_next_copied)
+                                } else {
+                                    stringResource(R.string.home_totp_next_code)
+                                },
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (nextCopied) c.ok else c.textTertiary
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = next.formatted,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = c.monoFamily,
+                                letterSpacing = 0.6.sp,
+                                color = if (nextCopied) c.ok else c.textSecondary
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            CountdownRing(
+                progress = progress,
+                seconds = remaining,
+                danger = urgent,
+                diameter = 34.dp
+            )
+            AnimatedVisibility(
+                visible = !selectionMode,
+                enter = fadeIn(tween(160)),
+                exit = fadeOut(tween(120))
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BkCopyButton(
+                        onCopy = { triggerCopy() },
+                        compact = true,
+                        externalCopied = copied,
+                        contentDescription = stringResource(R.string.home_cd_copy_code),
+                        modifier = Modifier.padding(start = 2.dp)
+                    )
+                    Box(
+                        Modifier
+                            .padding(start = 2.dp)
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.surfaceMuted.copy(alpha = 0.65f))
+                            .tactileClickable(pressedScale = 0.88f, haptic = true, onClick = onMenu),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.home_cd_more_actions),
+                            tint = c.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CountdownRing(
+    progress: Float,
+    seconds: Int,
+    danger: Boolean,
+    diameter: Dp = 36.dp
+) {
+    val c = BkTheme.colors
+    val arcColor by animateColorAsState(
+        targetValue = if (danger) c.danger else c.accent,
+        animationSpec = tween(420),
+        label = "totpRingColor"
+    )
+    val animated by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = tween(220, easing = LinearEasing),
+        label = "totpRingProgress"
+    )
+    val secondsColor by animateColorAsState(
+        targetValue = if (danger) c.danger else c.textSecondary,
+        animationSpec = tween(420),
+        label = "totpRingSeconds"
+    )
+
+    Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val strokeWidth = 2.8.dp.toPx()
+            val inset = strokeWidth / 2f
+            val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+            drawArc(
+                color = c.surfaceMuted,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
+            if (animated > 0.002f) {
+                drawArc(
+                    color = arcColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * animated,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                )
+            }
+        }
+        Text(
+            text = "$seconds",
+            fontSize = (diameter.value * 0.31f).sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = c.monoFamily,
+            color = secondsColor
+        )
+    }
+}
+
+/* ============ 通用条目卡片（账号 / AI / 提示词） ============ */
+
+@Composable
+internal fun VaultEntryCard(
+    avatarName: String,
+    title: String,
+    pinned: Boolean,
+    subtitle: String,
+    groupName: String? = null,
+    monoSubtitle: Boolean = false,
+    badge: (@Composable () -> Unit)? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {}
+) {
+    val c = BkTheme.colors
+    val marked = selectionMode && selected
+    val cardBg by animateColorAsState(
+        targetValue = if (marked) c.accentSoft.copy(alpha = 0.25f) else c.surface,
+        animationSpec = tween(180),
+        label = "entryCardBg"
+    )
+    val cardBorder by animateColorAsState(
+        targetValue = if (marked) c.accent else c.border,
+        animationSpec = tween(180),
+        label = "entryCardBorder"
+    )
+    val cardBorderWidth by animateDpAsState(
+        targetValue = if (marked) 1.2.dp else 0.5.dp,
+        animationSpec = tween(180),
+        label = "entryCardBorderWidth"
+    )
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = cardBg,
+        border = BorderStroke(cardBorderWidth, cardBorder),
+        shadowElevation = if (c.isDark) 0.dp else 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .tactileCombinedClickable(
+                onClick = { if (selectionMode) onToggleSelect() else onClick() },
+                onLongClick = if (selectionMode) null else onLongClick
+            )
+    ) {
+        Row(
+            Modifier.padding(
+                start = if (selectionMode) 11.dp else 14.dp,
+                end = 10.dp,
+                top = 13.dp,
+                bottom = 13.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AnimatedVisibility(
+                visible = selectionMode,
+                enter = expandHorizontally(BkMotion.smooth()) + fadeIn(tween(160)),
+                exit = shrinkHorizontally(BkMotion.smooth()) + fadeOut(tween(120))
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SelectionIndicator(selected = selected)
+                    Spacer(Modifier.width(10.dp))
+                }
+            }
+            BkAvatar(name = avatarName, size = 44.dp, pinned = pinned)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (badge != null) {
+                        Spacer(Modifier.width(7.dp))
+                        badge()
+                    }
+                }
+                Spacer(Modifier.height(3.5.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (groupName != null) {
+                        GroupPill(name = groupName, compact = true)
+                    }
+                    Text(
+                        text = subtitle,
+                        fontSize = 13.sp,
+                        fontFamily = if (monoSubtitle) c.monoFamily else null,
+                        color = c.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+            }
+            if (trailingAction != null) {
+                AnimatedVisibility(
+                    visible = !selectionMode,
+                    enter = fadeIn(tween(160)) + expandHorizontally(BkMotion.smooth()),
+                    exit = fadeOut(tween(120)) + shrinkHorizontally(BkMotion.smooth())
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.width(4.dp))
+                        trailingAction()
+                    }
+                }
+            }
+            if (trailingAction == null || selectionMode) {
+                Spacer(Modifier.width(6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AccountCard(
+    w: AccountWithTags,
+    groupName: String?,
+    onOpen: () -> Unit,
+    onCopyPassword: () -> Unit,
+    onLongClick: () -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {}
+) {
+    val noUsername = stringResource(R.string.home_account_no_username)
+    val sub = listOfNotNull(
+        w.entry.username.takeIf { it.isNotBlank() },
+        w.entry.email?.takeIf { it.isNotBlank() && it != w.entry.username }
+    ).joinToString(" · ").ifBlank { noUsername }
+    val copyPasswordDescription = stringResource(R.string.home_cd_copy_password)
+
+    VaultEntryCard(
+        avatarName = w.entry.title,
+        title = w.entry.title,
+        pinned = w.entry.pinned,
+        subtitle = sub,
+        groupName = groupName,
+        trailingAction = if (w.entry.password.isNotBlank()) {
+            { BkCopyButton(onCopy = onCopyPassword, compact = true, contentDescription = copyPasswordDescription) }
+        } else null,
+        onClick = onOpen,
+        onLongClick = onLongClick,
+        selectionMode = selectionMode,
+        selected = selected,
+        onToggleSelect = onToggleSelect
+    )
+}
+
+@Composable
+internal fun AiConfigCard(
+    w: AiConfigWithTags,
+    groupName: String?,
+    onOpen: () -> Unit,
+    onCopyFirstKey: (() -> Unit)?,
+    onLongClick: () -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {}
+) {
+    val status = w.entry.lastTestStatus
+    val okLabel = stringResource(R.string.home_ai_status_ok)
+    val statusBadge: (@Composable () -> Unit)? = when {
+        status == null -> null
+        status == "OK" || status.startsWith("OK(") -> {
+            { BkPill(okLabel, PillStyle.OK, withDot = true) }
+        }
+        else -> {
+            { BkPill(status.removePrefix("HTTP_"), PillStyle.ERR, withDot = true) }
+        }
+    }
+    val host = w.entry.baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
+    val firstModel = w.keys.firstOrNull()?.models?.firstOrNull()
+    val sub = if (firstModel != null) "$host · $firstModel" else "$host · ${w.keys.size} Key"
+    val copyKeyDescription = stringResource(R.string.home_cd_copy_first_key)
+
+    VaultEntryCard(
+        avatarName = w.entry.title,
+        title = w.entry.title,
+        pinned = w.entry.pinned,
+        subtitle = sub,
+        groupName = groupName,
+        monoSubtitle = true,
+        badge = statusBadge,
+        trailingAction = onCopyFirstKey?.let { copy ->
+            { BkCopyButton(onCopy = copy, compact = true, contentDescription = copyKeyDescription) }
+        },
+        onClick = onOpen,
+        onLongClick = onLongClick,
+        selectionMode = selectionMode,
+        selected = selected,
+        onToggleSelect = onToggleSelect
+    )
+}
+
+@Composable
+internal fun PromptCard(
+    w: PromptSummary,
+    groupName: String?,
+    onOpen: () -> Unit,
+    onLongClick: () -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {}
+) {
+    val type = PromptType.from(w.entry.type)
+    val (typeLabel, pillStyle) = when (type) {
+        PromptType.IMAGEGEN -> stringResource(R.string.home_prompt_type_image) to PillStyle.BRAND
+        PromptType.CUSTOM -> stringResource(R.string.home_prompt_type_custom) to PillStyle.WARN
+        PromptType.REGULAR -> stringResource(R.string.home_prompt_type_regular) to PillStyle.MUT
+    }
+    // 轻量投影：只读三个子表计数，不再触达 images / fields / items 实体
+    val fallbackSub = when (type) {
+        PromptType.IMAGEGEN -> if (w.imageCount > 0) {
+            stringResource(R.string.home_prompt_sub_image_refs, w.imageCount)
+        } else {
+            stringResource(R.string.home_prompt_sub_image)
+        }
+        PromptType.CUSTOM -> if (w.imageCount > 0) {
+            stringResource(R.string.home_prompt_sub_custom_refs, w.fieldCount, w.imageCount)
+        } else {
+            stringResource(R.string.home_prompt_sub_custom, w.fieldCount)
+        }
+        PromptType.REGULAR -> stringResource(R.string.home_prompt_sub_regular, w.itemCount)
+    }
+    VaultEntryCard(
+        avatarName = w.entry.title,
+        title = w.entry.title,
+        pinned = w.entry.pinned,
+        subtitle = w.entry.notes?.takeIf { it.isNotBlank() } ?: fallbackSub,
+        groupName = groupName,
+        badge = { BkPill(typeLabel, pillStyle, withDot = false) },
+        onClick = onOpen,
+        onLongClick = onLongClick,
+        selectionMode = selectionMode,
+        selected = selected,
+        onToggleSelect = onToggleSelect
+    )
+}

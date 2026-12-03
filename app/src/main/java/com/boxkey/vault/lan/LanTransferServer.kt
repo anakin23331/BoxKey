@@ -58,6 +58,12 @@ data class LanServerState(
     val allowPush: Boolean = true,
     val expiresAtElapsedMs: Long = 0L,
     val connectedClientIp: String? = null,
+    /** 等待本机审批的客户端 IP（配对握手成功但尚未授权）。 */
+    val pendingClientIp: String? = null,
+    /** 等待核对的安全指纹（`XXXX-XXXX`），与 [pendingClientIp] 同时出现。 */
+    val pendingFingerprint: String? = null,
+    /** 已授权连接的安全指纹徽标。 */
+    val connectedFingerprint: String? = null,
     val failedPinAttempts: Int = 0,
     val lockedByBruteForce: Boolean = false,
     val logs: List<LanAuditLog> = emptyList(),
@@ -95,7 +101,7 @@ class LanTransferServer(
     /** 保护服务生命周期、状态快照与 token。 */
     private val stateLock = Any()
 
-    /** 保护 [sessionKeys] 的读取/轮换/擦除，保证加解密期间密钥不会被并发清零。 */
+    /** 保护密钥材料（含 X25519 私钥）的读取/轮换/擦除，保证加解密期间不会被并发清零。 */
     private val keyLock = Any()
 
     private val connectionSlots = Semaphore(CONCURRENCY)
@@ -107,9 +113,22 @@ class LanTransferServer(
     private var acceptJob: Job? = null
     private var watchdogJob: Job? = null
     private var vaultSession: VaultSession? = null
-    private var sessionKeys: SessionKeys? = null
-    private var activeToken: String? = null
+
+    /** 本次会话的临时 X25519 静态密钥对（仅服务进程内存，停服即擦）。 */
+    private var serverKeyPair: X25519KeyPair? = null
+    private var serverPubBase64: String = ""
+    private var currentPin: String = ""
+    private var currentSalt: ByteArray? = null
     private var saltBase64: String = ""
+
+    /** 已握手但尚未被本机批准的会话。 */
+    private var pendingToken: String? = null
+    private var pendingKeys: SessionKeys? = null
+    private var pendingRejected: Boolean = false
+
+    /** 已由本机明确授权的会话，只有它能访问业务接口。 */
+    private var activeToken: String? = null
+    private var activeKeys: SessionKeys? = null
 
     /* ============ 生命周期 ============ */
 
@@ -141,8 +160,8 @@ class LanTransferServer(
 
         val pin = LanCrypto.generatePin()
         val salt = LanCrypto.generateSalt()
-        val keys = try {
-            LanCrypto.deriveSessionKeys(pin, salt)
+        val keyPair = try {
+            LanCrypto.generateX25519KeyPair()
         } catch (_: Exception) {
             salt.fill(0)
             synchronized(stateLock) {
@@ -155,7 +174,7 @@ class LanTransferServer(
             ServerSocket(0, 16, bindAddress)
         } catch (e: Exception) {
             salt.fill(0)
-            keys.zero()
+            keyPair.zero()
             synchronized(stateLock) {
                 _state.value = LanServerState(
                     error = "局域网服务启动失败：${e.message ?: "端口不可用"}"
@@ -169,16 +188,21 @@ class LanTransferServer(
         val qrUrl = "$url/#p=$pin"
         val expiresAt = SystemClock.elapsedRealtime() + DEFAULT_DURATION_MS
         val encodedSalt = Base64.getEncoder().encodeToString(salt)
-        salt.fill(0)
+        val encodedServerPub = Base64.getEncoder().encodeToString(keyPair.publicKey)
 
         synchronized(keyLock) {
-            sessionKeys = keys
+            serverKeyPair = keyPair
+            currentPin = pin
+            currentSalt = salt.copyOf()
         }
         synchronized(stateLock) {
             serverSocket = socket
             vaultSession = session
             saltBase64 = encodedSalt
+            serverPubBase64 = encodedServerPub
             activeToken = null
+            pendingToken = null
+            pendingRejected = false
             logs.clear()
             _state.value = LanServerState(
                 running = true,
@@ -195,6 +219,7 @@ class LanTransferServer(
             )
             appendLogLocked("本机", "局域网服务已启动，端口 $port")
         }
+        salt.fill(0)
 
         acceptJob = scope.launch(Dispatchers.IO) {
             while (isActive) {
@@ -255,37 +280,56 @@ class LanTransferServer(
         }
     }
 
-    /** 轮换配对码、盐与会话密钥，并让已配对浏览器立即失效。 */
+    /** 轮换配对码、盐与 X25519 密钥对，并让已配对/待审批浏览器立即失效。 */
     @Synchronized
     fun regeneratePin() {
         val pin = LanCrypto.generatePin()
         val salt = LanCrypto.generateSalt()
-        val keys = try {
-            LanCrypto.deriveSessionKeys(pin, salt)
+        val keyPair = try {
+            LanCrypto.generateX25519KeyPair()
         } catch (_: Exception) {
             salt.fill(0)
             return
         }
         val encodedSalt = Base64.getEncoder().encodeToString(salt)
-        salt.fill(0)
+        val encodedServerPub = Base64.getEncoder().encodeToString(keyPair.publicKey)
 
         synchronized(stateLock) {
             val current = _state.value
             if (!current.running) {
-                keys.zero()
+                salt.fill(0)
+                keyPair.zero()
                 return
             }
+            val previousPending: SessionKeys?
+            val previousActive: SessionKeys?
             synchronized(keyLock) {
-                val old = sessionKeys
-                sessionKeys = keys
-                old?.zero()
+                previousPending = pendingKeys
+                previousActive = activeKeys
+                pendingKeys = null
+                activeKeys = null
+                serverKeyPair?.zero()
+                serverKeyPair = keyPair
+                currentPin = pin
+                currentSalt?.fill(0)
+                currentSalt = salt.copyOf()
             }
+            previousPending?.zero()
+            previousActive?.zero()
+            salt.fill(0)
+
             saltBase64 = encodedSalt
+            serverPubBase64 = encodedServerPub
             activeToken = null
+            pendingToken = null
+            pendingRejected = false
             _state.value = current.copy(
                 pin = pin,
                 qrUrl = "${current.url}/#p=$pin",
                 connectedClientIp = null,
+                connectedFingerprint = null,
+                pendingClientIp = null,
+                pendingFingerprint = null,
                 failedPinAttempts = 0,
                 lockedByBruteForce = false
             )
@@ -319,7 +363,9 @@ class LanTransferServer(
             watchdogJob = null
             vaultSession = null
             activeToken = null
+            pendingToken = null
             saltBase64 = ""
+            serverPubBase64 = ""
             clients.addAll(clientSockets)
             clientSockets.clear()
             logs.clear()
@@ -331,8 +377,72 @@ class LanTransferServer(
         clients.forEach { runCatching { it.close() } }
 
         synchronized(keyLock) {
-            sessionKeys?.zero()
-            sessionKeys = null
+            activeKeys?.zero()
+            activeKeys = null
+            pendingKeys?.zero()
+            pendingKeys = null
+            pendingRejected = false
+            serverKeyPair?.zero()
+            serverKeyPair = null
+            currentPin = ""
+            currentSalt?.fill(0)
+            currentSalt = null
+        }
+    }
+
+    /* ============ 手机端审批 ============ */
+
+    /**
+     * 批准最近一次配对请求：`pendingKeys` 转正为 `activeKeys`，旧的活动会话先擦除。
+     * 由 UI 在用户核对安全指纹后调用。
+     */
+    @Synchronized
+    fun approvePendingClient() {
+        var approvedFingerprint = ""
+        synchronized(stateLock) {
+            if (!_state.value.running) return
+            var promoted = false
+            synchronized(keyLock) {
+                val keys = pendingKeys
+                val token = pendingToken
+                if (keys != null && !token.isNullOrEmpty()) {
+                    activeKeys?.zero()
+                    activeKeys = keys
+                    activeToken = token
+                    pendingKeys = null
+                    pendingToken = null
+                    pendingRejected = false
+                    approvedFingerprint = keys.fingerprint
+                    promoted = true
+                }
+            }
+            if (!promoted) return
+            _state.value = _state.value.copy(
+                connectedClientIp = _state.value.pendingClientIp,
+                connectedFingerprint = _state.value.pendingFingerprint,
+                pendingClientIp = null,
+                pendingFingerprint = null
+            )
+            appendLogLocked("本机", "已授权设备连接（指纹 $approvedFingerprint）")
+        }
+    }
+
+    /** 拒绝最近一次配对请求：仍保留 pendingKeys 以便客户端下一次轮询拿到 rejected。 */
+    @Synchronized
+    fun rejectPendingClient() {
+        synchronized(stateLock) {
+            if (!_state.value.running) return
+            val hasPending = synchronized(keyLock) {
+                val exists = pendingKeys != null && pendingToken != null
+                if (exists) pendingRejected = true
+                exists
+            }
+            if (!hasPending) return
+            _state.value = _state.value.copy(
+                pendingClientIp = null,
+                pendingFingerprint = null
+            )
+            appendLogLocked("本机", "已拒绝设备配对请求")
         }
     }
 
@@ -369,6 +479,8 @@ class LanTransferServer(
                 request.method == "GET" && request.path == "/" -> handleIndex(output)
                 request.method == "POST" && request.path == "/api/pair" ->
                     handlePair(clientIp, request.body, output)
+                request.method == "POST" && request.path == "/api/status" ->
+                    handleStatus(request, output)
                 request.method == "POST" && request.path == "/api/vault" ->
                     handleVault(clientIp, request, output)
                 request.method == "POST" && request.path == "/api/totp" ->
@@ -394,6 +506,7 @@ class LanTransferServer(
                 LanWebAssets.renderIndexHtml(
                     assets = assets,
                     saltBase64 = saltBase64,
+                    serverPubBase64 = serverPubBase64,
                     iterations = LanCrypto.KDF_ITERATIONS,
                     allowPush = _state.value.allowPush
                 )
@@ -406,6 +519,13 @@ class LanTransferServer(
         }
     }
 
+    /**
+     * v2 配对握手：`{"cp": <client X25519 pubkey b64>, "e": <sealed envelope>}`。
+     *
+     * 服务端用临时 X25519 私钥与客户端公钥算出共享秘密，再叠加 6 位 PIN 的 PBKDF2
+     * 输出经 HKDF-SHA256 派生候选密钥；只有能打开信封且 `hello == "boxkey"` 才进入
+     * 「待审批」状态。此时**不授予任何业务访问权**，必须等本机核对指纹后授权。
+     */
     private fun handlePair(clientIp: String, body: ByteArray, output: OutputStream) {
         val snapshot = synchronized(stateLock) { _state.value }
         if (!snapshot.running) {
@@ -418,39 +538,10 @@ class LanTransferServer(
         }
 
         val candidateToken = LanCrypto.generateToken()
-        val responseText = synchronized(keyLock) {
-            val currentKeys = sessionKeys
-            if (currentKeys == null) {
-                null
-            } else {
-                try {
-                    val plaintext = LanCrypto.open(
-                        currentKeys,
-                        String(body, Charsets.UTF_8),
-                        PAIR_AAD
-                    )
-                    val request = JSONObject(String(plaintext, Charsets.UTF_8))
-                    if (request.optString("hello") != "boxkey") {
-                        null
-                    } else {
-                        val response = JSONObject()
-                            .put("hello", "boxkey")
-                            .put("token", candidateToken)
-                            .put("allowPush", snapshot.allowPush)
-                            .put("expiresInSec", remainingSeconds(snapshot))
-                        LanCrypto.seal(
-                            currentKeys,
-                            response.toString().toByteArray(Charsets.UTF_8),
-                            PAIR_AAD
-                        )
-                    }
-                } catch (_: Exception) {
-                    null
-                }
-            }
-        }
+        val outcome = runPairHandshake(body, snapshot, candidateToken)
+        val accepted = outcome?.keys
 
-        if (responseText == null) {
+        if (outcome == null || accepted == null) {
             synchronized(stateLock) {
                 if (!_state.value.running) return
                 val attempts = _state.value.failedPinAttempts + 1
@@ -473,15 +564,198 @@ class LanTransferServer(
         }
 
         synchronized(stateLock) {
-            if (!_state.value.running) return
-            activeToken = candidateToken
+            if (!_state.value.running) {
+                accepted.zero()
+                return
+            }
+            val replaced = synchronized(keyLock) {
+                val previous = pendingKeys
+                pendingKeys = accepted
+                pendingToken = candidateToken
+                pendingRejected = false
+                previous
+            }
+            replaced?.zero()
             _state.value = _state.value.copy(
-                connectedClientIp = clientIp,
+                pendingClientIp = clientIp,
+                pendingFingerprint = accepted.fingerprint,
                 failedPinAttempts = 0
             )
-            appendLogLocked(clientIp, "设备已配对连接")
+            appendLogLocked(
+                clientIp,
+                "新设备请求配对，等待本机核对指纹 ${accepted.fingerprint}"
+            )
         }
-        respond(output, 200, JSON_CONTENT_TYPE, responseText.toByteArray(Charsets.UTF_8))
+        respond(output, 200, JSON_CONTENT_TYPE, outcome.sealed.toByteArray(Charsets.UTF_8))
+    }
+
+    /** 一次握手尝试的结果：候选密钥 + 已密封的响应信封。 */
+    private class PairOutcome(val keys: SessionKeys, val sealed: String)
+
+    /**
+     * 校验外层 `cp` / `e` 并执行 ECDH + HKDF 派生与信封解封。
+     *
+     * 失败一律返回 null，且保证任何中途派生出的密钥材料都被擦除。
+     */
+    private fun runPairHandshake(
+        body: ByteArray,
+        snapshot: LanServerState,
+        candidateToken: String
+    ): PairOutcome? {
+        return try {
+            val request = JSONObject(String(body, Charsets.UTF_8))
+            val clientPubBase64 = request.optString("cp")
+            if (clientPubBase64.isEmpty()) return null
+            val clientPub = try {
+                Base64.getDecoder().decode(clientPubBase64)
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+            if (clientPub.size != LanCrypto.X25519_KEY_BYTES) return null
+
+            val envelope = request.opt("e")
+            val envelopeText = when (envelope) {
+                is JSONObject -> envelope.toString()
+                is String -> envelope
+                else -> ""
+            }
+            if (envelopeText.isEmpty()) return null
+
+            synchronized(keyLock) {
+                val keyPair = serverKeyPair ?: return null
+                val pin = currentPin
+                val salt = currentSalt ?: return null
+                if (pin.isEmpty()) return null
+
+                val shared = LanCrypto.x25519(keyPair.privateKey, clientPub)
+                try {
+                    if (LanCrypto.isAllZero(shared)) return null
+
+                    val keys = LanCrypto.deriveEcdhSessionKeys(
+                        sharedSecret = shared,
+                        pin = pin,
+                        salt = salt,
+                        clientPub = clientPub,
+                        serverPub = keyPair.publicKey,
+                        iterations = LanCrypto.KDF_ITERATIONS
+                    )
+                    try {
+                        val aad = pairAad(clientPubBase64)
+                        val plaintext = LanCrypto.open(keys, envelopeText, aad)
+                        val hello = try {
+                            JSONObject(String(plaintext, Charsets.UTF_8)).optString("hello")
+                        } finally {
+                            plaintext.fill(0)
+                        }
+                        if (hello != "boxkey") {
+                            keys.zero()
+                            return null
+                        }
+                        val response = JSONObject()
+                            .put("hello", "boxkey")
+                            .put("token", candidateToken)
+                            .put("allowPush", snapshot.allowPush)
+                            .put("expiresInSec", remainingSeconds(snapshot))
+                            .put("fingerprint", keys.fingerprint)
+                            .put("approved", false)
+                        val sealed = LanCrypto.seal(
+                            keys,
+                            response.toString().toByteArray(Charsets.UTF_8),
+                            aad
+                        )
+                        PairOutcome(keys, sealed)
+                    } catch (e: Exception) {
+                        keys.zero()
+                        null
+                    }
+                } finally {
+                    shared.fill(0)
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * 审批状态轮询：待审批与已授权会话都可用自己的 token 查询。
+     *
+     * 响应始终用请求方**自己那份**密钥密封，绝不复用另一侧的密钥。
+     */
+    private fun handleStatus(request: LanHttpRequest, output: OutputStream) {
+        val token = request.headers[TOKEN_HEADER]
+        if (token.isNullOrEmpty()) {
+            respond(output, 401, JSON_CONTENT_TYPE, errorJson("未授权"))
+            return
+        }
+
+        val snapshot = synchronized(stateLock) { _state.value }
+        if (!snapshot.running) {
+            respond(output, 503, JSON_CONTENT_TYPE, errorJson("局域网服务未启动"))
+            return
+        }
+
+        val aad = "/api/status:$token"
+        var responseText: String? = null
+        var rejectedJustCleared = false
+
+        synchronized(keyLock) {
+            val active = activeToken
+            val pending = pendingToken
+            val approvedMatch = active != null && constantTimeEquals(active, token)
+            val pendingMatch = pending != null && constantTimeEquals(pending, token)
+
+            val keys = when {
+                approvedMatch -> activeKeys
+                pendingMatch -> pendingKeys
+                else -> null
+            }
+
+            if (keys != null) {
+                val approved = approvedMatch
+                val rejected = !approved && pendingRejected
+                val body = JSONObject()
+                    .put("approved", approved)
+                    .put("rejected", rejected)
+                    .put("fingerprint", keys.fingerprint)
+                    .put("allowPush", snapshot.allowPush)
+                    .put("expiresInSec", remainingSeconds(snapshot))
+                responseText = try {
+                    LanCrypto.seal(
+                        keys,
+                        body.toString().toByteArray(Charsets.UTF_8),
+                        aad.toByteArray(Charsets.UTF_8)
+                    )
+                } catch (_: Exception) {
+                    null
+                }
+
+                // 拒绝结果已经交付给客户端：立刻清零这份待审批密钥，避免长期驻留内存。
+                if (rejected) {
+                    pendingKeys?.zero()
+                    pendingKeys = null
+                    pendingToken = null
+                    pendingRejected = false
+                    rejectedJustCleared = true
+                }
+            }
+        }
+
+        if (rejectedJustCleared) {
+            synchronized(stateLock) {
+                _state.value = _state.value.copy(
+                    pendingClientIp = null,
+                    pendingFingerprint = null
+                )
+            }
+        }
+
+        val sealedStatus = responseText
+        if (sealedStatus == null) {
+            respond(output, 401, JSON_CONTENT_TYPE, errorJson("未授权"))
+        } else {
+            respond(output, 200, JSON_CONTENT_TYPE, sealedStatus.toByteArray(Charsets.UTF_8))
+        }
     }
 
     private suspend fun handleVault(
@@ -490,12 +764,9 @@ class LanTransferServer(
         output: OutputStream
     ) {
         val token = request.headers[TOKEN_HEADER]
-        if (!tokenMatches(token)) {
-            respond(output, 401, JSON_CONTENT_TYPE, errorJson("未授权"))
-            return
-        }
+        val keys = requireApprovedSession(token, output) ?: return
         val aad = "/api/vault:${token.orEmpty()}"
-        if (openRequest(request.body, aad) == null) {
+        if (openRequest(keys, request.body, aad) == null) {
             respond(output, 401, JSON_CONTENT_TYPE, errorJson("请求解密失败"))
             return
         }
@@ -511,7 +782,7 @@ class LanTransferServer(
             respond(output, 500, JSON_CONTENT_TYPE, errorJson("读取密盒数据失败"))
             return
         }
-        val sealed = sealCurrent(payload.toString(), aad)
+        val sealed = sealCurrent(keys, payload.toString(), aad)
         if (sealed == null) {
             respond(output, 500, JSON_CONTENT_TYPE, errorJson("加密响应失败"))
         } else {
@@ -526,12 +797,9 @@ class LanTransferServer(
 
     private suspend fun handleTotp(request: LanHttpRequest, output: OutputStream) {
         val token = request.headers[TOKEN_HEADER]
-        if (!tokenMatches(token)) {
-            respond(output, 401, JSON_CONTENT_TYPE, errorJson("未授权"))
-            return
-        }
+        val keys = requireApprovedSession(token, output) ?: return
         val aad = "/api/totp:${token.orEmpty()}"
-        if (openRequest(request.body, aad) == null) {
+        if (openRequest(keys, request.body, aad) == null) {
             respond(output, 401, JSON_CONTENT_TYPE, errorJson("请求解密失败"))
             return
         }
@@ -547,7 +815,7 @@ class LanTransferServer(
             respond(output, 500, JSON_CONTENT_TYPE, errorJson("读取 2FA 数据失败"))
             return
         }
-        val sealed = sealCurrent(payload.toString(), aad)
+        val sealed = sealCurrent(keys, payload.toString(), aad)
         if (sealed == null) {
             respond(output, 500, JSON_CONTENT_TYPE, errorJson("加密响应失败"))
         } else {
@@ -561,17 +829,14 @@ class LanTransferServer(
         output: OutputStream
     ) {
         val token = request.headers[TOKEN_HEADER]
-        if (!tokenMatches(token)) {
-            respond(output, 401, JSON_CONTENT_TYPE, errorJson("未授权"))
-            return
-        }
+        val keys = requireApprovedSession(token, output) ?: return
         val allowPush = synchronized(stateLock) { _state.value.allowPush }
         if (!allowPush) {
             respond(output, 403, JSON_CONTENT_TYPE, errorJson("手机端已关闭电脑推送"))
             return
         }
         val aad = "/api/push:${token.orEmpty()}"
-        val payload = openRequest(request.body, aad)
+        val payload = openRequest(keys, request.body, aad)
         if (payload == null) {
             respond(output, 401, JSON_CONTENT_TYPE, errorJson("请求解密失败"))
             return
@@ -582,7 +847,7 @@ class LanTransferServer(
             return
         }
         val result = processPush(payload, clientIp, session)
-        val sealed = sealCurrent(result.toString(), aad)
+        val sealed = sealCurrent(keys, result.toString(), aad)
         if (sealed == null) {
             respond(output, 500, JSON_CONTENT_TYPE, errorJson("加密响应失败"))
         } else {
@@ -590,72 +855,157 @@ class LanTransferServer(
         }
     }
 
+    /** 登出：待审批与已授权会话都可主动断开，各自清零自己那份密钥。 */
     private fun handleLogout(clientIp: String, request: LanHttpRequest, output: OutputStream) {
         val token = request.headers[TOKEN_HEADER]
-        if (!tokenMatches(token)) {
+        if (token.isNullOrEmpty()) {
             respond(output, 401, JSON_CONTENT_TYPE, errorJson("未授权"))
             return
         }
-        val aad = "/api/logout:${token.orEmpty()}"
-        if (openRequest(request.body, aad) == null) {
+
+        var keys: SessionKeys? = null
+        val wasActive: Boolean
+        synchronized(keyLock) {
+            val active = activeToken
+            val pending = pendingToken
+            wasActive = active != null && constantTimeEquals(active, token)
+            keys = when {
+                wasActive -> activeKeys
+                pending != null && constantTimeEquals(pending, token) -> pendingKeys
+                else -> null
+            }
+        }
+        val currentKeys = keys
+        if (currentKeys == null) {
+            respond(output, 401, JSON_CONTENT_TYPE, errorJson("未授权"))
+            return
+        }
+
+        val aad = "/api/logout:$token"
+        if (openRequest(currentKeys, request.body, aad) == null) {
             respond(output, 401, JSON_CONTENT_TYPE, errorJson("请求解密失败"))
             return
         }
         val response = JSONObject().put("ok", true)
-        val sealed = sealCurrent(response.toString(), aad)
+        val sealed = sealCurrent(currentKeys, response.toString(), aad)
         if (sealed == null) {
             respond(output, 500, JSON_CONTENT_TYPE, errorJson("加密响应失败"))
             return
         }
         respond(output, 200, JSON_CONTENT_TYPE, sealed.toByteArray(Charsets.UTF_8))
+
+        synchronized(keyLock) {
+            if (wasActive) {
+                activeKeys?.zero()
+                activeKeys = null
+                activeToken = null
+            } else {
+                pendingKeys?.zero()
+                pendingKeys = null
+                pendingToken = null
+                pendingRejected = false
+            }
+        }
         synchronized(stateLock) {
-            activeToken = null
-            _state.value = _state.value.copy(connectedClientIp = null)
-            appendLogLocked(clientIp, "电脑端主动断开连接")
+            _state.value = if (wasActive) {
+                _state.value.copy(
+                    connectedClientIp = null,
+                    connectedFingerprint = null
+                )
+            } else {
+                _state.value.copy(
+                    pendingClientIp = null,
+                    pendingFingerprint = null
+                )
+            }
+            appendLogLocked(
+                clientIp,
+                if (wasActive) "电脑端主动断开连接" else "待审批设备已取消配对"
+            )
         }
     }
 
     /* ============ 加解密辅助 ============ */
 
-    private fun tokenMatches(provided: String?): Boolean {
-        if (provided.isNullOrEmpty()) return false
-        val expected = synchronized(stateLock) { activeToken } ?: return false
-        return MessageDigest.isEqual(
+    /** 常量时间比较两段 token 文本。 */
+    private fun constantTimeEquals(expected: String, provided: String): Boolean =
+        MessageDigest.isEqual(
             expected.toByteArray(Charsets.UTF_8),
             provided.toByteArray(Charsets.UTF_8)
         )
+
+    /** token 是否等于当前**待审批**会话令牌。 */
+    private fun pendingTokenMatches(provided: String?): Boolean {
+        if (provided.isNullOrEmpty()) return false
+        val expected = synchronized(stateLock) { pendingToken } ?: return false
+        return constantTimeEquals(expected, provided)
     }
 
-    private fun openRequest(body: ByteArray, aad: String): JSONObject? {
+    /**
+     * 业务接口的准入判定：只认 [activeToken] + [activeKeys]。
+     *
+     * 待审批会话即使 token 完全正确也只能拿到 403 + `PENDING_APPROVAL`，
+     * 这样「握手成功」与「本机授权」在服务端严格两段式，中间人无法靠猜 PIN 直接读库。
+     */
+    private fun requireApprovedSession(token: String?, output: OutputStream): SessionKeys? {
+        if (token.isNullOrEmpty()) {
+            respond(output, 401, JSON_CONTENT_TYPE, errorJson("未授权"))
+            return null
+        }
         synchronized(keyLock) {
-            val currentKeys = sessionKeys ?: return null
-            return try {
-                val plaintext = LanCrypto.open(
-                    currentKeys,
-                    String(body, Charsets.UTF_8),
-                    aad.toByteArray(Charsets.UTF_8)
-                )
-                JSONObject(String(plaintext, Charsets.UTF_8))
-            } catch (_: Exception) {
-                null
+            val active = activeToken
+            val keys = activeKeys
+            if (active != null && keys != null && constantTimeEquals(active, token)) {
+                return keys
             }
+        }
+        if (pendingTokenMatches(token)) {
+            respond(
+                output,
+                403,
+                JSON_CONTENT_TYPE,
+                JSONObject()
+                    .put("error", "等待手机端确认授权")
+                    .put("code", "PENDING_APPROVAL")
+                    .toString()
+                    .toByteArray(Charsets.UTF_8)
+            )
+            return null
+        }
+        respond(output, 401, JSON_CONTENT_TYPE, errorJson("未授权"))
+        return null
+    }
+
+    private fun openRequest(keys: SessionKeys, body: ByteArray, aad: String): JSONObject? {
+        return try {
+            val plaintext = LanCrypto.open(
+                keys,
+                String(body, Charsets.UTF_8),
+                aad.toByteArray(Charsets.UTF_8)
+            )
+            val json = JSONObject(String(plaintext, Charsets.UTF_8))
+            plaintext.fill(0)
+            json
+        } catch (_: Exception) {
+            null
         }
     }
 
-    private fun sealCurrent(plaintext: String, aad: String): String? {
-        synchronized(keyLock) {
-            val currentKeys = sessionKeys ?: return null
-            return try {
-                LanCrypto.seal(
-                    currentKeys,
-                    plaintext.toByteArray(Charsets.UTF_8),
-                    aad.toByteArray(Charsets.UTF_8)
-                )
-            } catch (_: Exception) {
-                null
-            }
+    private fun sealCurrent(keys: SessionKeys, plaintext: String, aad: String): String? {
+        return try {
+            LanCrypto.seal(
+                keys,
+                plaintext.toByteArray(Charsets.UTF_8),
+                aad.toByteArray(Charsets.UTF_8)
+            )
+        } catch (_: Exception) {
+            null
         }
     }
+
+    /** 配对 AAD：`pair:<clientPubBase64>`，把信封牢绑到本次握手的客户端公钥。 */
+    private fun pairAad(clientPubBase64: String): ByteArray =
+        "pair:$clientPubBase64".toByteArray(Charsets.UTF_8)
 
     /* ============ 数据组装 ============ */
 
@@ -1162,7 +1512,6 @@ class LanTransferServer(
         private const val TOKEN_HEADER = "x-boxkey-token"
         private const val HTML_CONTENT_TYPE = "text/html; charset=utf-8"
         private const val JSON_CONTENT_TYPE = "application/json; charset=utf-8"
-        private val PAIR_AAD = "pair".toByteArray(Charsets.UTF_8)
 
         private val ANDROID_APP_SCHEME_REGEX = Regex("androidapp://", RegexOption.IGNORE_CASE)
         private val LINKED_SITE_LINE_PREFIXES = listOf("关联站点:", "关联站点：", "site:")

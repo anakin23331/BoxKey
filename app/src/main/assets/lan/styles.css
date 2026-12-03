@@ -270,12 +270,36 @@ h1, h2, h3, h4, p { margin: 0; }
     radial-gradient(620px 420px at 18% 8%, var(--glow-indigo), transparent 72%),
     radial-gradient(560px 380px at 84% 94%, var(--glow-emerald), transparent 72%);
 }
-.pair-theme {
+.pair-tools {
   position: fixed; top: 18px; right: 18px; z-index: 22;
+  display: flex; align-items: center; gap: 8px;
+}
+.pair-theme {
   width: 34px; height: 34px; border-radius: 9px;
   border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
 }
 .pair-theme:hover { color: var(--text); border-color: var(--border-strong); }
+
+/* 中 / EN 语言切换（配对页右上角 + 侧栏底部 dock） */
+.lang-toggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  height: 34px; padding: 0 10px;
+  border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text-3);
+  font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+  font-family: var(--font-sans);
+  transition: color .14s ease, border-color .14s ease, background .14s ease;
+}
+.lang-toggle:hover { color: var(--text); border-color: var(--border-strong); }
+.lang-toggle span { line-height: 1; }
+.lang-toggle .lang-sep { color: var(--border-strong); font-weight: 500; }
+.lang-toggle [data-lang-opt].active { color: var(--accent); }
+.lang-toggle.compact {
+  height: 28px; padding: 0 7px; border-radius: 7px;
+  font-size: 10px; gap: 2px;
+  background: transparent;
+}
+.lang-toggle.compact:hover { background: var(--surface-hover); }
 .pair-card {
   position: relative; z-index: 1;
   width: 440px; max-width: 100%; margin: auto;
@@ -331,6 +355,79 @@ h1, h2, h3, h4, p { margin: 0; }
   color: var(--text-3); font-size: 11.5px; line-height: 1.6;
 }
 .pair-secure .ico { color: var(--ok); margin-top: 1px; }
+.pair-notice {
+  margin-top: 9px; padding-left: 22px;
+  color: var(--text-3); font-size: 10.5px; line-height: 1.6;
+  opacity: 0.78;
+}
+
+/* ---------- SAS 安全指纹授权 ---------- */
+.sas-panel {
+  display: flex; flex-direction: column; gap: 14px;
+  margin: 4px 0 6px;
+  padding: 16px 16px 15px;
+  border-radius: 14px;
+  border: 1px solid rgba(16, 185, 129, 0.34);
+  background:
+    linear-gradient(160deg, rgba(99, 102, 241, 0.10), rgba(16, 185, 129, 0.07));
+  box-shadow: inset 0 1px 0 var(--bevel), 0 0 0 3px rgba(16, 185, 129, 0.055);
+  animation: fadeIn .18s ease;
+}
+.sas-hd { display: flex; align-items: center; gap: 7px; }
+.sas-hd .ico { color: var(--ok); }
+.sas-label {
+  color: var(--ok); font-size: 10.5px; font-weight: 700;
+  letter-spacing: 0.09em; text-transform: uppercase;
+}
+.sas-hd .spacer { flex: 1; }
+.sas-pulse { display: inline-flex; align-items: center; }
+.sas-code {
+  padding: 12px 8px;
+  border-radius: 11px;
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  background: var(--code-bg);
+  color: var(--ok);
+  font-family: var(--font-mono);
+  font-size: clamp(30px, 8.4vw, 40px); font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1.1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  overflow-wrap: anywhere;
+  text-shadow: 0 0 26px rgba(16, 185, 129, 0.3);
+  user-select: all;
+}
+.sas-prompt { color: var(--text-2); font-size: 12px; line-height: 1.68; text-align: center; }
+.sas-wait {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  color: var(--text-3); font-size: 11.5px;
+}
+.sas-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.5);
+  animation: sasPulse 1.6s ease-out infinite;
+  flex: 0 0 auto;
+}
+.sas-cancel { width: 100%; height: 34px; font-size: 12px; }
+:root[data-theme="light"] .sas-panel {
+  border-color: rgba(5, 150, 105, 0.34);
+  background: linear-gradient(160deg, rgba(79, 70, 229, 0.07), rgba(5, 150, 105, 0.06));
+  box-shadow: inset 0 1px 0 var(--bevel), 0 0 0 3px rgba(5, 150, 105, 0.05);
+}
+:root[data-theme="light"] .sas-code {
+  border-color: rgba(5, 150, 105, 0.26);
+  text-shadow: none;
+}
+
+.enc-fingerprint {
+  margin-top: 3px;
+  color: var(--ok);
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+  letter-spacing: 0.04em; font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 
 /* ============================================================
    5. 应用外壳 / 侧栏
@@ -1026,6 +1123,11 @@ textarea.input { resize: vertical; min-height: 84px; line-height: 1.65; font-fam
   0%, 100% { opacity: 1; }
   50% { opacity: 0.62; }
 }
+@keyframes sasPulse {
+  0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.45); }
+  70% { box-shadow: 0 0 0 5px rgba(99, 102, 241, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+}
 @keyframes shake {
   10%, 90% { transform: translateX(-1px); }
   20%, 80% { transform: translateX(2px); }
@@ -1102,6 +1204,11 @@ textarea.input { resize: vertical; min-height: 84px; line-height: 1.65; font-fam
   .otp-box { width: clamp(38px, 11vw, 48px); height: 54px; }
   .otp-wrap { gap: 6px; }
   .lt-tile { min-width: 40px; height: 50px; font-size: 17px; }
+  .pair-tools { top: 12px; right: 12px; gap: 6px; }
+  .pair-tools .lang-toggle, .pair-tools .pair-theme { height: 30px; }
+  .pair-tools .pair-theme { width: 30px; }
+  .sas-code { font-size: clamp(26px, 9.6vw, 34px); letter-spacing: 0.12em; padding: 11px 6px; }
+  .sas-panel { padding: 14px 13px 13px; gap: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

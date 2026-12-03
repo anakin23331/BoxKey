@@ -14,7 +14,12 @@
 
 <!-- ============================ 配对页 ============================ -->
 <div id="pair-view">
-  <button id="pair-theme-btn" class="pair-theme icon-btn" type="button" title="切换主题" aria-label="切换主题"></button>
+  <div class="pair-tools">
+    <button id="pair-lang-btn" class="lang-toggle" type="button" data-lang-toggle data-i18n-title="lang.toggle">
+      <span data-lang-opt="zh">中</span><span class="lang-sep">/</span><span data-lang-opt="en">EN</span>
+    </button>
+    <button id="pair-theme-btn" class="pair-theme icon-btn" type="button" data-i18n-title="theme.toggle"></button>
+  </div>
   <div class="pair-card">
     <div class="pair-brand">
       <span id="pair-logo" class="brand-mark"></span>
@@ -23,23 +28,46 @@
         <span class="tag-lan">LAN</span>
       </span>
     </div>
-    <h1 class="pair-title">连接手机密盒</h1>
-    <p class="pair-sub">在下方输入手机屏幕上的 6 位数字配对码，自动建立加密通道</p>
-    <div class="otp-wrap" id="otp-wrap">
-      <input class="otp-box" data-otp="0" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="配对码第 1 位">
-      <input class="otp-box" data-otp="1" type="text" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="配对码第 2 位">
-      <input class="otp-box" data-otp="2" type="text" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="配对码第 3 位">
-      <span class="otp-dash" aria-hidden="true">—</span>
-      <input class="otp-box" data-otp="3" type="text" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="配对码第 4 位">
-      <input class="otp-box" data-otp="4" type="text" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="配对码第 5 位">
-      <input class="otp-box" data-otp="5" type="text" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="配对码第 6 位">
+
+    <!-- 配对码表单 -->
+    <div id="pair-form">
+      <h1 class="pair-title" data-i18n="pair.title">连接手机密盒</h1>
+      <p class="pair-sub" data-i18n="pair.sub">在下方输入手机屏幕上的 6 位数字配对码，自动建立加密通道</p>
+      <div class="otp-wrap" id="otp-wrap">
+        <input class="otp-box" data-otp="0" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" data-i18n-title="pair.digitAria">
+        <input class="otp-box" data-otp="1" type="text" inputmode="numeric" autocomplete="off" maxlength="1" data-i18n-title="pair.digitAria">
+        <input class="otp-box" data-otp="2" type="text" inputmode="numeric" autocomplete="off" maxlength="1" data-i18n-title="pair.digitAria">
+        <span class="otp-dash" aria-hidden="true">—</span>
+        <input class="otp-box" data-otp="3" type="text" inputmode="numeric" autocomplete="off" maxlength="1" data-i18n-title="pair.digitAria">
+        <input class="otp-box" data-otp="4" type="text" inputmode="numeric" autocomplete="off" maxlength="1" data-i18n-title="pair.digitAria">
+        <input class="otp-box" data-otp="5" type="text" inputmode="numeric" autocomplete="off" maxlength="1" data-i18n-title="pair.digitAria">
+      </div>
+      <button id="pair-btn" class="btn btn-primary pair-submit" type="button" disabled>建立加密连接</button>
     </div>
-    <button id="pair-btn" class="btn btn-primary pair-submit" type="button" disabled>建立加密连接</button>
+
+    <!-- SAS 安全指纹等待授权 -->
+    <div id="sas-panel" class="sas-panel hidden">
+      <div class="sas-hd">
+        <span id="sas-ico" class="ico"></span>
+        <span class="sas-label" data-i18n="pair.sasTitle">安全指纹</span>
+        <span class="spacer"></span>
+        <span class="sas-pulse" aria-hidden="true"><span class="dot-live"></span></span>
+      </div>
+      <div class="sas-code" id="sas-code" aria-live="polite">----</div>
+      <p class="sas-prompt" data-i18n="pair.sasPrompt">请在手机端核对以上安全指纹完全一致后，点击「确认授权」</p>
+      <div class="sas-wait">
+        <span class="sas-dot" aria-hidden="true"></span>
+        <span data-i18n="pair.sasWaiting">等待手机端确认授权…</span>
+      </div>
+      <button id="sas-cancel" class="btn btn-ghost btn-danger-ghost sas-cancel" type="button" data-i18n="pair.sasCancel">取消连接</button>
+    </div>
+
     <p id="pair-status" class="pair-status" role="status" aria-live="polite"></p>
     <div class="pair-secure">
       <span id="pair-shield" class="ico"></span>
-      <span>ChaCha20 + HMAC-SHA256 端到端加密 · 仅限当前局域网直连</span>
+      <span data-i18n="pair.secure">ChaCha20 + HMAC-SHA256 端到端加密 · 仅限当前局域网直连</span>
     </div>
+    <div class="pair-notice" data-i18n="pair.notice">X25519 + ChaCha20 + HMAC-SHA256 · 仅限受信任私有局域网使用</div>
   </div>
 </div>
 
@@ -47,47 +75,51 @@
 <div id="app-view" class="hidden">
   <div id="shell">
 
-    <aside id="sidebar" aria-label="主导航">
+    <aside id="sidebar" data-i18n-aria="nav.aria">
       <div class="side-brand">
         <span id="side-logo" class="brand-mark"></span>
         <span class="side-brand-word">BoxKey</span>
-        <span class="tag-lan">局域网</span>
-        <button id="drawer-close" class="icon-btn drawer-close" type="button" title="收起导航" aria-label="收起导航"></button>
+        <span class="tag-lan" data-i18n="side.tag">局域网</span>
+        <button id="drawer-close" class="icon-btn drawer-close" type="button" data-i18n-title="side.drawerClose"></button>
       </div>
-      <button id="side-search" class="side-search" type="button" title="聚焦搜索（/ 或 Ctrl+K）">
+      <button id="side-search" class="side-search" type="button" data-i18n-title="side.searchTitle">
         <span id="side-search-ico" class="ico"></span>
-        <span class="side-search-text">搜索全部条目</span>
+        <span class="side-search-text" data-i18n="side.search">搜索全部条目</span>
         <span id="side-search-kbd" class="kbd">/</span>
       </button>
-      <nav id="nav" class="side-nav" aria-label="分类"></nav>
+      <nav id="nav" class="side-nav" data-i18n-aria="nav.categories"></nav>
       <div id="side-groups" class="side-groups"></div>
       <div class="side-dock">
         <div class="enc-card">
           <span class="dot-live" aria-hidden="true"></span>
           <div class="enc-card-main">
-            <div class="enc-title">端到端已加密</div>
+            <div class="enc-title" data-i18n="side.encTitle">端到端已加密</div>
             <div id="session-remain" class="enc-remain">剩余 --:--</div>
+            <div id="session-fingerprint" class="enc-fingerprint hidden"></div>
           </div>
+          <button id="side-lang-btn" class="lang-toggle compact" type="button" data-lang-toggle data-i18n-title="lang.toggle">
+            <span data-lang-opt="zh">中</span><span class="lang-sep">/</span><span data-lang-opt="en">EN</span>
+          </button>
         </div>
         <div class="dock-actions">
-          <button id="refresh-btn" class="icon-btn" type="button" title="刷新密盒 (R)" aria-label="刷新密盒"></button>
-          <button id="hide-all-btn" class="icon-btn" type="button" title="隐藏所有明文 (H)" aria-label="隐藏所有明文"></button>
-          <button id="theme-btn" class="icon-btn" type="button" title="切换主题" aria-label="切换主题"></button>
-          <button id="shortcut-btn" class="icon-btn" type="button" title="快捷键说明 (?)" aria-label="快捷键说明"></button>
+          <button id="refresh-btn" class="icon-btn" type="button" data-i18n-title="tool.refreshKey"></button>
+          <button id="hide-all-btn" class="icon-btn" type="button" data-i18n-title="tool.hideAllKey"></button>
+          <button id="theme-btn" class="icon-btn" type="button" data-i18n-title="theme.toggle"></button>
+          <button id="shortcut-btn" class="icon-btn" type="button" data-i18n-title="tool.shortcutsKey"></button>
           <span class="spacer"></span>
-          <button id="logout-btn" class="icon-btn danger" type="button" title="安全断开" aria-label="安全断开"></button>
+          <button id="logout-btn" class="icon-btn danger" type="button" data-i18n-title="tool.logout"></button>
         </div>
       </div>
     </aside>
 
     <div id="main-col">
       <div id="mobile-topbar">
-        <button id="drawer-toggle" class="icon-btn" type="button" title="打开导航" aria-label="打开导航"></button>
-        <span id="mobile-title">全部条目</span>
+        <button id="drawer-toggle" class="icon-btn" type="button" data-i18n-title="side.drawerOpen"></button>
+        <span id="mobile-title" data-i18n="nav.all">全部条目</span>
         <div class="mtb-actions">
-          <button id="m-search-btn" class="icon-btn" type="button" title="搜索" aria-label="搜索"></button>
-          <button id="m-refresh-btn" class="icon-btn" type="button" title="刷新密盒" aria-label="刷新密盒"></button>
-          <button id="m-logout-btn" class="icon-btn danger" type="button" title="安全断开" aria-label="安全断开"></button>
+          <button id="m-search-btn" class="icon-btn" type="button" data-i18n-title="list.searchAria"></button>
+          <button id="m-refresh-btn" class="icon-btn" type="button" data-i18n-title="tool.refresh"></button>
+          <button id="m-logout-btn" class="icon-btn danger" type="button" data-i18n-title="tool.logout"></button>
         </div>
       </div>
 
@@ -99,16 +131,16 @@
             <div class="list-head">
               <div class="search-box">
                 <span id="search-ico" class="search-ico"></span>
-                <input id="search-input" class="search-input" type="search" placeholder="搜索标题、账号、网址、模型或备注…" aria-label="搜索条目" autocomplete="off" spellcheck="false">
-                <button id="search-clear" class="search-clear hidden" type="button" title="清空搜索" aria-label="清空搜索"></button>
+                <input id="search-input" class="search-input" type="search" data-i18n-placeholder="list.searchAll" data-i18n-title="list.searchAria" autocomplete="off" spellcheck="false">
+                <button id="search-clear" class="search-clear hidden" type="button" data-i18n-title="list.clearSearch"></button>
               </div>
               <div class="list-meta">
                 <span id="list-count" class="list-count">共 0 项</span>
                 <span class="spacer"></span>
-                <select id="sort-select" class="sort-select" aria-label="排序方式">
-                  <option value="default">默认排序</option>
-                  <option value="recent">最近使用</option>
-                  <option value="name">名称 A-Z</option>
+                <select id="sort-select" class="sort-select" data-i18n-title="list.sortAria">
+                  <option value="default" data-i18n="sort.default">默认排序</option>
+                  <option value="recent" data-i18n="sort.recent">最近使用</option>
+                  <option value="name" data-i18n="sort.name">名称 A-Z</option>
                 </select>
               </div>
             </div>
@@ -123,15 +155,15 @@
         <section id="totp-view" class="view hidden">
           <div class="board-head">
             <div class="board-head-main">
-              <h2 class="board-title">2FA 实时动态码</h2>
-              <p class="board-sub">本地实时倒计时 · 绝不传输原始密钥</p>
+              <h2 class="board-title" data-i18n="board.totpTitle">2FA 实时动态码</h2>
+              <p class="board-sub" data-i18n="board.totpSub">本地实时倒计时 · 绝不传输原始密钥</p>
             </div>
             <div class="board-tools">
               <div class="search-box">
                 <span id="totp-search-ico" class="search-ico"></span>
-                <input id="totp-search" class="search-input" type="search" placeholder="搜索服务商或账号" aria-label="搜索 2FA 条目" autocomplete="off" spellcheck="false">
+                <input id="totp-search" class="search-input" type="search" data-i18n-placeholder="board.searchTotp" data-i18n-title="board.searchTotp" autocomplete="off" spellcheck="false">
               </div>
-              <button id="totp-sync" class="btn btn-ghost btn-sm" type="button">立即同步</button>
+              <button id="totp-sync" class="btn btn-ghost btn-sm" type="button" data-i18n="board.sync">立即同步</button>
             </div>
           </div>
           <div id="totp-grid" class="totp-grid"></div>
@@ -142,21 +174,21 @@
           <div class="push-wrap">
             <div class="board-head push-head">
               <div class="board-head-main">
-                <h2 class="board-title">推送到手机</h2>
-                <p class="board-sub">内容在浏览器内加密，手机解密后直接写入 SQLCipher 密盒</p>
+                <h2 class="board-title" data-i18n="push.title">推送到手机</h2>
+                <p class="board-sub" data-i18n="push.sub">内容在浏览器内加密，手机解密后直接写入 SQLCipher 密盒</p>
               </div>
             </div>
             <div class="push-grid">
               <div class="card push-composer">
                 <div class="push-composer-hd">
-                  <div id="push-seg" class="seg" role="tablist" aria-label="推送类型"></div>
+                  <div id="push-seg" class="seg" role="tablist" data-i18n-title="push.typeAria"></div>
                 </div>
                 <div id="push-fields" class="push-fields"></div>
                 <div class="push-footer">
                   <button id="push-submit" class="btn btn-primary" type="button"></button>
                   <span class="kbd">Ctrl</span><span class="kbd">↵</span>
                   <span class="spacer"></span>
-                  <button id="push-clear" class="btn btn-ghost btn-sm" type="button">清空表单</button>
+                  <button id="push-clear" class="btn btn-ghost btn-sm" type="button" data-i18n="push.clear">清空表单</button>
                   <div id="push-status" class="push-status" role="status" aria-live="polite"></div>
                 </div>
               </div>
@@ -164,7 +196,7 @@
                 <div class="card push-log">
                   <div class="card-hd">
                     <span id="push-log-ico" class="ico"></span>
-                    <span>本次会话推送记录</span>
+                    <span data-i18n="push.logTitle">本次会话推送记录</span>
                     <span class="spacer"></span>
                     <span id="push-log-count" class="count">0</span>
                   </div>
@@ -172,7 +204,7 @@
                 </div>
                 <div class="push-note">
                   <span id="push-note-ico" class="ico"></span>
-                  <span>浏览器端 ChaCha20 + HMAC-SHA256 加密直达手机 SQLCipher 密盒，不经过任何第三方服务器。</span>
+                  <span data-i18n="push.note">浏览器端 ChaCha20 + HMAC-SHA256 加密直达手机 SQLCipher 密盒，不经过任何第三方服务器。</span>
                 </div>
               </div>
             </div>

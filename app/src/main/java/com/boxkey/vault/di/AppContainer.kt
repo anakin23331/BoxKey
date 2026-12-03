@@ -336,7 +336,8 @@ class AppContainer(context: Context) {
         context = appContext,
         vaultManager = vaultManager,
         uploader = backupUploader,
-        scope = appScope
+        scope = appScope,
+        includePromptImages = { !settings.backupExcludeImages.value }
     )
 
     /** 剪贴板自动清空的单个可取消计时：连续复制时自动取消旧计时，只保留最后一次。 */

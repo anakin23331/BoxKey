@@ -1,0 +1,156 @@
+<resources>
+    <!--
+      Autofill and Quick Fill copy (English default).
+      Every key is prefixed with fill_ or qfill_ so this file can never collide with
+      strings.xml / other strings*.xml files. keys must keep 1:1 parity with values-zh.
+    -->
+
+    <!-- ===================== Autofill pick: shared shell ===================== -->
+    <string name="fill_source_label">Source</string>
+
+    <!-- Origin risk banners (public HTTP / embedded WebView) -->
+    <string name="fill_risk_http_title">Insecure HTTP connection</string>
+    <string name="fill_risk_http_desc">This page is not using HTTPS, so the password could be intercepted in transit. Make sure you trust it before filling.</string>
+    <string name="fill_risk_webview_title">In-app web page · Verify the source</string>
+    <string name="fill_risk_webview_desc">This page was opened by “%1$s” (%2$s) instead of the system browser and claims to be %3$s. Fill only if you trust this app.</string>
+    <string name="fill_risk_unknown_app">Unknown app</string>
+    <string name="fill_risk_unknown_package">Unknown package</string>
+
+    <!-- ===================== Autofill pick: account list ===================== -->
+    <string name="fill_pick_title_account">Choose an account to fill</string>
+    <string name="fill_pick_search_account">Search platform, username, email or website</string>
+    <string name="fill_bind_title">Also link this source while filling</string>
+    <string name="fill_bind_desc">Links %1$s to the selected account so next time it fills without confirmation</string>
+    <string name="fill_section_search_results">Results (%1$d)</string>
+    <string name="fill_section_maybe_match">Possible matches (verify the source above first)</string>
+    <string name="fill_section_recommended">Recommended</string>
+    <string name="fill_section_all_accounts">All accounts</string>
+    <string name="fill_empty_search_account_title">No matching accounts</string>
+    <string name="fill_empty_search_account_desc">Try another keyword, or clear the search to see every account.</string>
+    <string name="fill_empty_account_title">No accounts to fill yet</string>
+    <string name="fill_empty_account_desc">Open BoxKey and add an account first, then fill it here in one tap.</string>
+    <string name="fill_snack_no_credentials">This entry has no username or password to fill</string>
+
+    <!-- ===================== Autofill pick: 2FA list ===================== -->
+    <string name="fill_pick_title_totp">Choose a 2FA code</string>
+    <string name="fill_pick_search_totp">Search issuer, account or notes</string>
+    <string name="fill_section_all_totp">All 2FA</string>
+    <string name="fill_empty_search_totp_title">No matching 2FA entries</string>
+    <string name="fill_empty_search_totp_desc">Try another issuer or account keyword.</string>
+    <string name="fill_empty_totp_title">No 2FA codes to fill yet</string>
+    <string name="fill_empty_totp_desc">Open BoxKey and add a 2FA entry first, then fill it here in one tap.</string>
+    <string name="fill_snack_no_otp_field">This form has no verification code field to fill</string>
+    <string name="fill_snack_invalid_totp">This 2FA secret is invalid, so no code can be generated</string>
+
+    <!-- ===================== Autofill pick: list rows ===================== -->
+    <string name="fill_no_username">No username</string>
+    <string name="fill_no_account">No account</string>
+    <string name="fill_unnamed_totp">Unnamed 2FA</string>
+    <string name="fill_totp_invalid">Invalid secret</string>
+    <string name="fill_totp_remaining">%1$ds</string>
+    <string name="fill_action_fill">Fill</string>
+
+    <!-- ===================== Autofill save: empty states ===================== -->
+    <string name="fill_setup_title">Vault not set up yet</string>
+    <string name="fill_setup_desc">Open BoxKey and finish vault setup first</string>
+    <string name="fill_expired_title">Save request expired</string>
+    <string name="fill_expired_desc">This save request expired or was already handled. Go back to the app and try again.</string>
+
+    <!-- ===================== Autofill save: header and update mode ===================== -->
+    <string name="fill_save_title">Save to BoxKey</string>
+    <string name="fill_update_hint">Updates the password for “%1$s” and keeps the existing tags and custom fields</string>
+    <string name="fill_section_new_password">New password</string>
+    <string name="fill_label_new_password">New password</string>
+    <string name="fill_mode_update">Update saved password</string>
+    <string name="fill_mode_create">Save as new account</string>
+    <string name="fill_pill_update">Update</string>
+    <string name="fill_action_update_password">Update password</string>
+
+    <!-- ===================== Autofill save: form fields and errors ===================== -->
+    <string name="fill_section_group">Group</string>
+    <string name="fill_section_login_info">Sign-in details</string>
+    <string name="fill_label_title">Platform name *</string>
+    <string name="fill_label_username">Username</string>
+    <string name="fill_label_password">Password</string>
+    <string name="fill_label_website">Website / source</string>
+    <string name="fill_field_title_support">Please enter a name</string>
+    <string name="fill_error_title_required">Please enter a platform name</string>
+    <string name="fill_error_password_required">The new password cannot be empty</string>
+    <string name="fill_error_save_failed">Couldn\'t save: %1$s</string>
+    <string name="fill_error_save_fallback">please try again later</string>
+
+    <!-- ===================== Quick Fill: shell, loading, setup, unlock ===================== -->
+    <string name="qfill_title">BoxKey Quick Fill</string>
+    <string name="qfill_loading_title">Opening BoxKey…</string>
+    <string name="qfill_loading_desc">If this takes a while, open BoxKey and finish setup first</string>
+    <string name="qfill_setup_title">Open BoxKey and finish setup first</string>
+    <string name="qfill_setup_desc">Once set up, copy passwords and 2FA codes here in one tap.</string>
+    <string name="qfill_unlock_title">Vault locked</string>
+    <string name="qfill_unlock_subtitle">Enter the master password to unlock and copy instantly</string>
+    <string name="qfill_master_password_hint">Master password</string>
+    <string name="qfill_unlock_wait">Please wait %1$ds</string>
+    <string name="qfill_action_unlock">Unlock</string>
+    <string name="qfill_action_retry_biometric">Verify fingerprint again</string>
+
+    <!-- ===================== Quick Fill: search, filters, sections ===================== -->
+    <string name="qfill_search_placeholder">Search accounts / 2FA / AI keys, initials work too (e.g. zfb)</string>
+    <string name="qfill_filter_all">All</string>
+    <string name="qfill_filter_account">Accounts</string>
+    <string name="qfill_label_totp">2FA</string>
+    <string name="qfill_label_ai_key">AI Key</string>
+    <string name="qfill_section_accounts">Accounts · %1$d</string>
+    <string name="qfill_section_totp">2FA · %1$d</string>
+    <string name="qfill_section_ai">AI Key · %1$d</string>
+    <string name="qfill_empty_search_title">No matching entries</string>
+    <string name="qfill_empty_title">Nothing to quick fill yet</string>
+    <string name="qfill_empty_search_desc">Try another keyword; initials work too (e.g. zfb).</string>
+    <string name="qfill_empty_desc">Add an account, 2FA or AI key in BoxKey, then copy it here in one tap.</string>
+
+    <!-- ===================== Quick Fill: notification hint ===================== -->
+    <string name="qfill_notify_hint">Enable notifications to relay-copy the password and 2FA from the notification shade after picking an account</string>
+    <string name="qfill_notify_action">Enable</string>
+    <string name="qfill_cd_dismiss_hint">Dismiss hint</string>
+
+    <!-- ===================== Quick Fill: clipboard labels ===================== -->
+    <string name="qfill_clip_username">BoxKey · Username</string>
+    <string name="qfill_clip_password">BoxKey · Password</string>
+    <string name="qfill_clip_totp">BoxKey · 2FA code</string>
+    <string name="qfill_clip_api_key">BoxKey · API key</string>
+
+    <!-- ===================== Quick Fill: toasts and relay status ===================== -->
+    <string name="qfill_toast_no_username">This account has no username</string>
+    <string name="qfill_toast_copied_username">Username copied</string>
+    <string name="qfill_toast_no_password">This account has no saved password</string>
+    <string name="qfill_toast_copied_password">Password copied</string>
+    <string name="qfill_toast_no_totp">This account has no linked 2FA</string>
+    <string name="qfill_toast_invalid_totp">This 2FA secret is invalid, so no code can be generated</string>
+    <string name="qfill_toast_copied_totp">2FA code copied</string>
+    <string name="qfill_toast_empty_key">This key is empty</string>
+    <string name="qfill_toast_copied_key">API key copied</string>
+    <string name="qfill_toast_nothing_to_copy">This account has nothing to copy</string>
+    <string name="qfill_item_username">username</string>
+    <string name="qfill_item_password">password</string>
+    <string name="qfill_relay_status_account">Account copied · tap Done to clear the notification</string>
+    <string name="qfill_relay_status_continue_one">Copied %1$s · Copy %2$s next</string>
+    <string name="qfill_relay_status_continue_many">Copied %1$s · Copy %2$s and %3$s next</string>
+    <string name="qfill_toast_relay_password">Username copied · pull down the shade and tap Copy password</string>
+    <string name="qfill_toast_relay_username">Username copied · pull down the shade to keep copying</string>
+    <string name="qfill_toast_relay_password_only">Password copied · pull down the shade to keep copying</string>
+    <string name="qfill_toast_fallback_username">Username copied · notifications unavailable, copy more right here</string>
+    <string name="qfill_toast_fallback_password">Password copied · notifications unavailable, copy more right here</string>
+
+    <!-- ===================== Quick Fill: list rows ===================== -->
+    <string name="qfill_row_no_username">No username</string>
+    <string name="qfill_row_unnamed_account">Unnamed account</string>
+    <string name="qfill_action_user">User</string>
+    <string name="qfill_action_password">Password</string>
+    <string name="qfill_label_username">Username</string>
+    <string name="qfill_relay_inline_title">Notifications unavailable · copy right here</string>
+    <string name="qfill_row_totp_placeholder">Dynamic code</string>
+    <string name="qfill_row_totp_invalid">Key error</string>
+    <string name="qfill_row_seconds">%1$ds</string>
+    <string name="qfill_row_unnamed_ai">Unnamed config</string>
+    <string name="qfill_row_no_key">No keys yet</string>
+    <string name="qfill_row_key_count">%1$d keys · tap to copy</string>
+    <string name="qfill_row_default_key">Default</string>
+</resources>
