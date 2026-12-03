@@ -12,7 +12,7 @@
 [![Kotlin 2.2.20](https://img.shields.io/badge/Kotlin-2.2.20-7F52FF.svg)](https://kotlinlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3DA639.svg)](LICENSE)
 
-[手机端截图](#手机端界面实拍) · [桌面工作台](#局域网桌面工作台) · [核心特性](#核心特性) · [安全架构](#安全架构) · [安装与构建](#安装与从源码构建) · [已知局限](#已知局限与使用权衡)
+[手机端截图](#手机端界面实拍) · [自动填充 & 密盒速填](#系统自动填充与密盒速填) · [桌面工作台](#局域网桌面工作台) · [核心特性](#核心特性) · [安全架构](#安全架构) · [安装与构建](#安装与从源码构建) · [已知局限](#已知局限与使用权衡)
 
 </div>
 
@@ -92,6 +92,45 @@
   </tr>
 </table>
 </details>
+
+---
+
+## 系统自动填充与密盒速填
+
+Android 生态下的登录体验天然分化：标准 App 与受信任浏览器适合走 **系统自动填充（Android Autofill Framework）** 在键盘候选栏一键直填；而面对主动屏蔽 Autofill、采用自绘安全键盘或深层 WebView 嵌套的国产 App，**状态栏「密盒速填」+ 通知栏零明文接力** 可以在不来回切换 App 的前提下完成整套登录与 2FA 输入。
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/app-autofill-inline.png" alt="Android 11+ 键盘内联自动填充建议" width="210" />
+      <br /><sub><b>① 键盘内联直出建议</b><br />Gboard 候选栏直出匹配账号芯片</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/app-autofill-filled.png" alt="自动填充一键回填登录表单" width="210" />
+      <br /><sub><b>② 验证签名后一键回填</b><br />校验官方浏览器证书后秒填凭据</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/app-quickfill-sheet.png" alt="状态栏密盒速填半透明浮层" width="210" />
+      <br /><sub><b>③ 状态栏「密盒速填」浮层</b><br />专治屏蔽 Autofill 的 App，原位浮起</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/app-quickfill-relay.png" alt="密盒速填快捷磁贴与通知栏零明文接力" width="210" />
+      <br /><sub><b>④ 通知栏「零明文接力」</b><br />快捷磁贴 + 接力复制密码与 2FA</sub>
+    </td>
+  </tr>
+</table>
+
+### 1. 系统自动填充（Android Autofill）
+
+- **键盘内联直出（Android 11+）**：聚焦任意登录框或验证码框时，匹配账号与关联 2FA 动态码直接出现在输入法候选栏上方，点一下即可同时回填用户名与密码；锁库状态下点击芯片自动拉起生物识别/主密码解锁并无缝续填。
+- **四级浏览器 APK 签名证书核验（`BrowserSignatureVerifier`）**：通过 `GET_SIGNING_CERTIFICATES` 校验目标浏览器真实安装证书——内置 **14 款主流浏览器官方 SHA-256 指纹钉扎**（Chrome / Firefox / Brave / Edge / Opera / Vivaldi / DuckDuckGo / Tor 等）、**11 款 OEM 预装浏览器 `FLAG_SYSTEM` 核验**，以及自定义浏览器的 **TOFU 首次签名锁定**；未校验来源、第三方 WebView 或公网明文 `http://` 绝不静默直填，必须经人工确认。
+- **跨窗口隔离 & 无明文保存草稿**：严格按窗口节点拆分多窗/分屏结构，拒绝跨域名拼接表单；触发「保存到密盒」时，明文仅暂存在进程内短期内存 `PendingSaveStore`，绝不经由 `Intent` extras 跨进程传递。
+
+### 2. 状态栏「密盒速填」+ 零明文通知接力（Quick Fill）
+
+- **专治屏蔽 Autofill 的国产 / 金融 / 自绘输入框 App**：将 **「密盒速填」** 快捷磁贴添加到系统下拉控制中心后，在任何登录界面下滑点一下即可在原界面上方浮起受 `FLAG_SECURE` 保护的半透明速填面板——支持全库拼音检索、一键筛选「账号 / 2FA / AI Key」并直接复制。
+- **单手「零明文接力」闭环（`RelayCopyStore`）**：在浮层中点「用户」复制用户名后，浮层自动收起把焦点交还登录页，同时在通知栏弹出**静音且锁屏隐藏（`VISIBILITY_SECRET`）**的接力通知，提供 **`复制密码`** / **`复制 2FA`** / **`结束`** 按钮——通知文案全程**不暴露任何密码明文**。
+- **纯内存一次性令牌 & 锁库即焚**：接力通知的 `PendingIntent` 仅携带 128-bit 一次性随机 token，凭证始终留在进程内存；单次接力会话 3 分钟自动超时销毁，**应用重新锁库时立即清空**，复制至剪贴板同时附加 Android 13+ `EXTRA_IS_SENSITIVE` 标记并支持定时自动清空。
 
 ---
 

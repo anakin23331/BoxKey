@@ -12,7 +12,7 @@
 [![Kotlin 2.2.20](https://img.shields.io/badge/Kotlin-2.2.20-7F52FF.svg)](https://kotlinlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3DA639.svg)](LICENSE)
 
-[Mobile Screenshots](#mobile-app-screenshots) · [LAN Workbench](#lan-desktop-workbench) · [Features](#key-features) · [Security](#security-architecture) · [Build & Verify](#install--build-from-source) · [Limitations](#known-limitations--trade-offs)
+[Mobile Screenshots](#mobile-app-screenshots) · [Autofill & Quick Fill](#system-autofill--quick-fill) · [LAN Workbench](#lan-desktop-workbench) · [Features](#key-features) · [Security](#security-architecture) · [Build & Verify](#install--build-from-source) · [Limitations](#known-limitations--trade-offs)
 
 </div>
 
@@ -92,6 +92,45 @@ All screenshots below are captured directly from **BoxKey `v0.21.0` running on A
   </tr>
 </table>
 </details>
+
+---
+
+## System Autofill & Quick Fill
+
+Real-world Android login screens split into two worlds: standard apps & trusted browsers work seamlessly with **Android System Autofill** (keyboard inline chips + one-tap fill), whereas apps that intentionally disable Autofill, use custom security keyboards, or embed opaque WebViews break standard password managers. BoxKey pairs hardened **System Autofill** with a **Quick Settings "Quick Fill" overlay + zero-plaintext relay notification** so you never have to bounce back and forth between apps.
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/app-autofill-inline.png" alt="Android 11+ keyboard inline autofill suggestions" width="210" />
+      <br /><sub><b>1. Keyboard Inline Chips</b><br />Matched credentials above Gboard</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/app-autofill-filled.png" alt="One-tap autofill into Chrome login form" width="210" />
+      <br /><sub><b>2. Verified One-Tap Fill</b><br />Fills after APK cert verification</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/app-quickfill-sheet.png" alt="Translucent Quick Fill floating sheet over login page" width="210" />
+      <br /><sub><b>3. Quick Fill Overlay</b><br />Quick Settings tile over any app</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/app-quickfill-relay.png" alt="Quick Fill tile and zero-plaintext relay notification" width="210" />
+      <br /><sub><b>4. Zero-Plaintext Relay</b><br />Silent tile + Password & 2FA copy</sub>
+    </td>
+  </tr>
+</table>
+
+### 1. System Autofill (Android Autofill Framework)
+
+- **Keyboard Inline Suggestions (Android 11+)**: Focusing a login or OTP field surfaces matching accounts and linked live TOTP codes right in your keyboard suggestion strip. One tap fills both username and password; if locked, tapping the chip prompts biometric/master unlock and finishes the fill seamlessly.
+- **4-Tier Browser APK Signing Verification (`BrowserSignatureVerifier`)**: Inspects real installed signing certificates via `GET_SIGNING_CERTIFICATES` — **14 major browsers pinned by official SHA-256 fingerprints** (Chrome, Firefox, Brave, Edge, Opera, Vivaldi, DuckDuckGo, Tor, etc.), **11 OEM system browsers verified with `FLAG_SYSTEM`**, plus **TOFU certificate pinning** for user-added browsers. Unverified origins, untrusted WebViews, or non-local plaintext `http://` pages never silent-fill and require explicit user confirmation.
+- **Per-Window Isolation & Zero-Plaintext Save Drafts**: Strictly isolates multi-window view hierarchies by window so fields from different domains are never merged. Captured credentials for "Save to BoxKey" live only in short-lived in-process memory (`PendingSaveStore`) — never serialized into `Intent` extras.
+
+### 2. Quick Settings "Quick Fill" + Zero-Plaintext Relay
+
+- **Built for Apps That Block Autofill**: Add the **BoxKey Quick Fill** tile to Android Quick Settings. On any stubborn login screen, swipe down and tap the tile to pop up a translucent `FLAG_SECURE` overlay right over the target app — complete with Pinyin/keyword search, domain filters (`All / Accounts / 2FA / AI Key`), and instant copy.
+- **Zero-Plaintext Notification Relay (`RelayCopyStore`)**: Tapping **User** copies the username, dismisses the overlay back to the login form, and posts a **silent, lock-screen-hidden (`VISIBILITY_SECRET`)** relay notification with **`Copy Password`**, **`Copy 2FA`**, and **`Done`** actions — never rendering any secret text in the notification shade.
+- **In-Memory One-Time Tokens & Instant Relock Wipe**: Relay `PendingIntent` actions carry only a 128-bit random in-memory token; credentials never leave app memory, expire automatically after 3 minutes, and are **wiped immediately on vault relock**. Copied secrets carry Android 13+ `EXTRA_IS_SENSITIVE` flags with automatic clipboard clearing.
 
 ---
 

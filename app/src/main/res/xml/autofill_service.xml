@@ -3,7 +3,10 @@
      compatibility-package 让系统按兼容模式解析浏览器的 WebView/DOM 登录表单，
      maxLongVersionCode 取足够大的值，避免浏览器升级后兼容模式失效。 -->
 <autofill-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:settingsActivity="com.boxkey.vault.MainActivity">
+    xmlns:tools="http://schemas.android.com/tools"
+    android:settingsActivity="com.boxkey.vault.MainActivity"
+    android:supportsInlineSuggestions="true"
+    tools:targetApi="r">
     <compatibility-package android:name="com.android.chrome" android:maxLongVersionCode="10000000000" />
     <compatibility-package android:name="com.chrome.beta" android:maxLongVersionCode="10000000000" />
     <compatibility-package android:name="com.chrome.dev" android:maxLongVersionCode="10000000000" />

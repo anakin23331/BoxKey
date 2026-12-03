@@ -315,10 +315,12 @@ class BoxKeyAutofillService : AutofillService() {
             fieldIds = fieldIds,
             intentSender = buildPickIntentSender(parsed, appLabel, isOtpMode, locked = true),
             // 内联芯片最窄，标题只留动作，来源风险放进副标题（见「五条安全约定」）。
+            // 锁屏态只有这唯一一枚芯片，不能设为 pinned=true：Android 11+ AOSP 在所有建议
+            // 均为 pinned 时会把 hasSuggestionToShow 判为 false，导致输入法直接隐藏建议栏。
             inlinePresentation = inlineChips?.next(
                 title = "解锁密盒",
                 subtitle = trustWarning(trust),
-                pinned = true
+                pinned = false
             )
         ) ?: return null
 
@@ -459,7 +461,8 @@ class BoxKeyAutofillService : AutofillService() {
                 },
                 subtitle = "",
                 iconRes = R.drawable.ic_shortcut_qr,
-                pinned = true,
+                // 仅当已有直接匹配的 2FA 芯片时才固定为尾部图标；否则作为普通芯片展示完整文案
+                pinned = datasetCount > 0,
                 reserveTrailing = 0
             )
         )
@@ -558,7 +561,8 @@ class BoxKeyAutofillService : AutofillService() {
                     else -> if (addedCount == 0) "在密盒中选择" else "更多账号"
                 },
                 subtitle = "",
-                pinned = true,
+                // 仅当已有直接匹配的账号芯片时才固定为尾部图标；否则作为普通芯片展示完整文案
+                pinned = addedCount > 0,
                 reserveTrailing = 0
             )
         )

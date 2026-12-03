@@ -10,7 +10,13 @@
 
 ## [Unreleased]
 
-暂无排期变更。功能取舍请先阅读 [`docs/adr/ADR-006-功能范围-刻意不做清单.md`](docs/adr/ADR-006-功能范围-刻意不做清单.md)。
+### 修复
+
+- **修复 Android 11+ 键盘内联自动填充建议未启用与单芯片被隐藏的问题**：
+  - 在 `app/src/main/res/xml/autofill_service.xml` 补齐 `android:supportsInlineSuggestions="true"`，使系统 `AutofillManagerService` 正常下发 `InlineSuggestionsRequest`。
+  - 修正 `BoxKeyAutofillService` 中孤立兜底内联芯片（锁库态「解锁密盒」、无直接匹配时的「在密盒中选择 / 选择 2FA」）错误设置 `pinned = true` 导致 AOSP 判定 `hasSuggestionToShow=false` 而被键盘隐藏的问题，现仅在存在直接匹配芯片时将尾部选择器芯片设为 `pinned = true`。
+
+> 更多功能取舍与边界请阅读 [`docs/adr/ADR-006-功能范围-刻意不做清单.md`](docs/adr/ADR-006-功能范围-刻意不做清单.md)。
 
 ---
 
