@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -1021,7 +1022,7 @@ fun BkPrimaryButton(
                         strokeWidth = 2.dp,
                         color = fg
                     )
-                    Text("请稍候…", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = fg)
+                    Text(stringResource(R.string.common_loading), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = fg)
                 }
             } else {
                 Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = fg)

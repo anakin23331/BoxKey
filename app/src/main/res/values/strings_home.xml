@@ -23,8 +23,8 @@
     <string name="home_cd_trash_count">Trash (%1$d items)</string>
     <string name="home_cd_lock_now">Lock now</string>
     <string name="home_cd_settings">Settings</string>
-    <string name="home_lan_workbench">Workbench</string>
-    <string name="home_lan_running">Active</string>
+    <string name="home_lan_workbench">LAN</string>
+    <string name="home_lan_running">Live</string>
 
     <!-- Search field & group filter row -->
     <string name="home_search_placeholder">Search names, accounts, models or pinyin initials (e.g. zfb)</string>
