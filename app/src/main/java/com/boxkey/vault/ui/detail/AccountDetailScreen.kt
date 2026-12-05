@@ -22,29 +22,39 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -53,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -97,6 +108,7 @@ import com.boxkey.vault.ui.components.BkGroupDivider
 import com.boxkey.vault.ui.components.BkOpenExternalGlyph
 import com.boxkey.vault.ui.components.BkPill
 import com.boxkey.vault.ui.components.BkPinButton
+import com.boxkey.vault.ui.components.BkSearchField
 import com.boxkey.vault.ui.components.BkSectionLabel
 import com.boxkey.vault.ui.components.GroupPill
 import com.boxkey.vault.ui.components.PillStyle
@@ -104,6 +116,7 @@ import com.boxkey.vault.ui.components.TagPill
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
 import com.boxkey.vault.ui.theme.tactileClickable
+import com.boxkey.vault.util.PinyinSearch
 import com.boxkey.vault.util.UrlUtils
 import com.boxkey.vault.vault.VaultSession
 import kotlinx.coroutines.delay
@@ -127,6 +140,7 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
     var activeAccountId by rememberSaveable(accountId) { mutableLongStateOf(accountId) }
     var showPw by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showSiblingPicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeAccountId) {
         showPw = false
@@ -223,7 +237,7 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
                     }
                 }
 
-                // 同平台多账号快切胶囊（无需退出重进，原地一键切换）
+                // 同平台多账号快切胶囊 + 弹窗搜索滚动选择（无需退出重进，多号也能秒选）
                 AnimatedVisibility(
                     visible = ui.siblings.size >= 2,
                     enter = expandVertically(BkMotion.smooth()) + fadeIn(tween(180)),
@@ -236,7 +250,8 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
                             if (targetId != activeAccountId) {
                                 activeAccountId = targetId
                             }
-                        }
+                        },
+                        onOpenPicker = { showSiblingPicker = true }
                     )
                 }
 
@@ -427,6 +442,20 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
         }
     }
 
+    if (showSiblingPicker && ui.siblings.size >= 2) {
+        SiblingAccountPickerSheet(
+            siblings = ui.siblings,
+            activeId = activeAccountId,
+            onSelect = { targetId ->
+                if (targetId != activeAccountId) {
+                    activeAccountId = targetId
+                }
+                showSiblingPicker = false
+            },
+            onDismiss = { showSiblingPicker = false }
+        )
+    }
+
     if (confirmDelete && d != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -445,29 +474,71 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
     }
 }
 
-/* ============ 同平台账号原地快切栏 ============ */
+/* ============ 同平台账号原地快切栏 + 搜索滚动选择弹窗 ============ */
 
 /**
- * 同平台存在多个账号时展示的横向快切条：点击胶囊原地切换当前详情页到对应兄弟账号，
- * 自动遮蔽密码并同步刷新 2FA、历史密码、自定义字段与备注，无需反复返回列表。
+ * 同平台存在多个账号时展示的横向快切条：
+ * - 顶部栏展示数量与「全部 / 搜索」按钮，多号时可一键打开带实时拼音搜索与纵向滚动的选择面板；
+ * - 下方横向胶囊适合 2～4 个常用号直接单手点切，且在弹窗切换后自动滚至当前选中胶囊。
  */
 @Composable
 private fun SiblingAccountSwitcherBar(
     siblings: List<AccountSibling>,
     activeId: Long,
-    onSelect: (Long) -> Unit
+    onSelect: (Long) -> Unit,
+    onOpenPicker: () -> Unit
 ) {
     val c = BkTheme.colors
     val haptics = LocalHapticFeedback.current
+    val rowState = rememberLazyListState()
+
+    // 通过弹窗切到靠后的账号时，横向胶囊条同步滚动对齐当前项
+    LaunchedEffect(activeId, siblings) {
+        val activeIndex = siblings.indexOfFirst { it.entry.id == activeId }
+        if (activeIndex >= 0) {
+            rowState.animateScrollToItem(activeIndex)
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(
-            text = "同平台账号（${siblings.size}）· 点击切换",
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = c.textTertiary,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "同平台账号（${siblings.size}）",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = c.textSecondary,
+                modifier = Modifier.weight(1f)
+            )
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(c.accentSoft)
+                    .tactileClickable(pressedScale = 0.94f, haptic = true, onClick = onOpenPicker)
+                    .padding(horizontal = 10.dp, vertical = 4.5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = c.accent,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = "搜索 / 全部",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.accent
+                )
+            }
+        }
         LazyRow(
+            state = rowState,
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
@@ -519,6 +590,248 @@ private fun SiblingAccountSwitcherBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 同平台多账号选择弹窗：内置离线拼音 / 用户名 / 邮箱 / 标题 / 备注搜索 + 纵向滚动列表，
+ * 专为同平台十几个甚至几十个账号的场景设计，点选即原地切号。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SiblingAccountPickerSheet(
+    siblings: List<AccountSibling>,
+    activeId: Long,
+    onSelect: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = BkTheme.colors
+    val haptics = LocalHapticFeedback.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var query by remember { mutableStateOf("") }
+
+    val filtered = remember(siblings, query) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            siblings
+        } else {
+            siblings.mapNotNull { sibling ->
+                val e = sibling.entry
+                val score = PinyinSearch.matchScore(
+                    trimmed,
+                    sibling.chipLabel,
+                    e.username,
+                    e.email,
+                    e.title,
+                    e.notes
+                )
+                if (score > 0) sibling to score else null
+            }
+                .sortedWith(
+                    compareByDescending<Pair<AccountSibling, Int>> { it.second }
+                        .thenByDescending { it.first.entry.id == activeId }
+                        .thenByDescending { it.first.entry.pinned }
+                        .thenByDescending { it.first.entry.lastUsedAt }
+                )
+                .map { it.first }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = c.surface
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+        ) {
+            // 顶部标题与关闭按钮
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 16.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "切换同平台账号",
+                        fontSize = 17.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
+                        color = c.textPrimary
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (query.isBlank()) {
+                            "共 ${siblings.size} 个账号 · 可下拉滚动或搜索筛选"
+                        } else {
+                            "找到 ${filtered.size} / ${siblings.size} 个匹配账号"
+                        },
+                        fontSize = 12.sp,
+                        color = c.textTertiary
+                    )
+                }
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(c.surfaceMuted)
+                        .tactileClickable(pressedScale = 0.9f, onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "关闭",
+                        tint = c.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            // 实时拼音搜索框
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                BkSearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = "搜索用户名、邮箱、标题、备注或拼音…"
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            // 纵向滚动列表（带键盘安全高度上限）
+            if (filtered.isEmpty()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 34.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "未找到匹配「${query.trim()}」的账号",
+                        fontSize = 13.5.sp,
+                        color = c.textSecondary
+                    )
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(c.accentSoft)
+                            .tactileClickable(pressedScale = 0.94f) { query = "" }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "清空搜索",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.accent
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    items(filtered, key = { it.entry.id }) { sibling ->
+                        val e = sibling.entry
+                        val selected = e.id == activeId
+                        val subInfo = buildString {
+                            val title = e.title.trim()
+                            if (title.isNotEmpty() && !title.equals(sibling.chipLabel, ignoreCase = true)) {
+                                append(title)
+                            }
+                            val email = e.email?.trim().orEmpty()
+                            if (email.isNotEmpty() &&
+                                !email.equals(sibling.chipLabel, ignoreCase = true) &&
+                                !email.equals(e.username.trim(), ignoreCase = true)
+                            ) {
+                                if (isNotEmpty()) append(" · ")
+                                append(email)
+                            }
+                            val notes = e.notes?.trim()?.replace('\n', ' ').orEmpty()
+                            if (notes.isNotEmpty()) {
+                                if (isNotEmpty()) append(" · ")
+                                append(notes)
+                            }
+                        }
+
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) c.accentSoft else c.surfaceMuted.copy(alpha = 0.55f))
+                                .border(
+                                    width = if (selected) 1.dp else 0.5.dp,
+                                    color = if (selected) c.accent.copy(alpha = 0.45f) else c.border,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .tactileClickable(pressedScale = 0.985f) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(e.id)
+                                }
+                                .padding(horizontal = 13.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (e.pinned) {
+                                        Box(
+                                            Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(c.gold)
+                                        )
+                                    }
+                                    Text(
+                                        text = sibling.chipLabel,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) c.accent else c.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (subInfo.isNotEmpty()) {
+                                    Text(
+                                        text = subInfo,
+                                        fontSize = 12.sp,
+                                        color = c.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            if (selected) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    BkPill(text = "当前", style = PillStyle.BRAND, withDot = false)
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = "当前选中",
+                                        tint = c.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

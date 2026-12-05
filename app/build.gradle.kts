@@ -35,8 +35,8 @@ android {
         applicationId = "com.boxkey.vault"
         minSdk = 29
         targetSdk = 36
-        versionCode = 27
-        versionName = "0.21.3"
+        versionCode = 28
+        versionName = "0.21.4"
 
         // 仅保留真机架构：x86/x86_64 仅桌面模拟器使用，会额外带入整套 SQLCipher 原生库，
         // 对真机安装包纯属体积浪费。

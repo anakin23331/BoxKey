@@ -24,6 +24,8 @@
     <!-- Native script on purpose, identical in every locale, so users can always find their language. -->
     <string name="settings_lang_zh">简体中文</string>
     <string name="settings_lang_en">English</string>
+    <string name="settings_group_same_platform_title">Group same-platform accounts</string>
+    <string name="settings_group_same_platform_subtitle">Collapse multiple accounts under one site into an expandable card; turn off for a flat list</string>
 
     <!-- ===== Data recovery / trash ===== -->
     <string name="settings_section_data_recovery">Data recovery</string>

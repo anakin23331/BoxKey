@@ -23,6 +23,8 @@
     <!-- 刻意使用母语写法：任何语言环境下都保持一致，用户总能找到自己的语言 -->
     <string name="settings_lang_zh">简体中文</string>
     <string name="settings_lang_en">English</string>
+    <string name="settings_group_same_platform_title">同平台账号合并显示</string>
+    <string name="settings_group_same_platform_subtitle">将同一站点的多个账号折叠成一张可展开卡片，关闭后按单条平铺显示</string>
 
     <!-- ===== 数据恢复 / 回收站 ===== -->
     <string name="settings_section_data_recovery">数据恢复</string>

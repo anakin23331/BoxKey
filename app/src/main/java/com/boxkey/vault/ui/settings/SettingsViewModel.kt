@@ -70,6 +70,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** 自动填充「保存新账号」提示开关（默认开启，关闭后只填充不再打扰）。 */
     val autofillSavePrompt: StateFlow<Boolean> = container.settings.autofillSavePrompt
 
+    /** 账号列表是否按同平台折叠聚合（默认开启，关闭后按单条平铺展示）。 */
+    val groupSamePlatformAccounts: StateFlow<Boolean> = container.settings.groupSamePlatformAccounts
+
     // ---- 生物识别解锁 ----
 
     /** 硬件是否支持强生物识别（不支持则设置页不显示开关，避免死路）。 */
@@ -97,6 +100,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setAllowScreenshot(allow: Boolean) = container.settings.setAllowScreenshot(allow)
     fun setClipboardClearSec(sec: Int) = container.settings.setClipboardClearSec(sec)
     fun setAutofillSavePrompt(enabled: Boolean) = container.settings.setAutofillSavePrompt(enabled)
+    fun setGroupSamePlatformAccounts(enabled: Boolean) =
+        container.settings.setGroupSamePlatformAccounts(enabled)
     fun setAppLanguage(lang: AppLanguage) = container.settings.setAppLanguage(lang)
     fun setBackupExcludeImages(exclude: Boolean) = container.settings.setBackupExcludeImages(exclude)
 

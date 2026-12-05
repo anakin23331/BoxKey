@@ -94,6 +94,7 @@ fun SettingsScreen(nav: NavController) {
     val timeout by vm.relockTimeoutSec.collectAsState()
     val themeMode by vm.themeMode.collectAsState()
     val appLanguage by vm.appLanguage.collectAsState()
+    val groupSamePlatform by vm.groupSamePlatformAccounts.collectAsState()
     val allowScreenshot by vm.allowScreenshot.collectAsState()
     val clipboardClearSec by vm.clipboardClearSec.collectAsState()
     val backupExcludeImages by vm.backupExcludeImages.collectAsState()
@@ -317,6 +318,18 @@ fun SettingsScreen(nav: NavController) {
                                     activity?.recreate()
                                 }
                             }
+                        )
+                    }
+                    BkGroupDivider(startIndent = 0.dp)
+                    SettingRow(
+                        icon = Icons.AutoMirrored.Filled.List,
+                        title = stringResource(R.string.settings_group_same_platform_title),
+                        subtitle = stringResource(R.string.settings_group_same_platform_subtitle),
+                        onClick = { vm.setGroupSamePlatformAccounts(!groupSamePlatform) }
+                    ) {
+                        Switch(
+                            checked = groupSamePlatform,
+                            onCheckedChange = vm::setGroupSamePlatformAccounts
                         )
                     }
                 }
