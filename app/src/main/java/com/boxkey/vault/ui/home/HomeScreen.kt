@@ -483,7 +483,7 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                             .fillMaxWidth()
                             .background(c.background)
                             .statusBarsPadding()
-                            .padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
+                            .padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
@@ -491,7 +491,7 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                                 .weight(1f)
                                 .padding(end = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             AnimatedContent(
                                 targetState = sectionTitle,
@@ -499,15 +499,22 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                                 modifier = Modifier.weight(1f, fill = false),
                                 label = "sectionTitle"
                             ) { title ->
+                                // 基准 20.sp 与右侧 34.dp 图标群视觉平衡；若开启系统超大字号仍遇溢出，逐级收敛至 15.sp 避免出现省略号
+                                var titleSizeSp by remember(title) { mutableStateOf(20f) }
                                 Text(
                                     text = title,
-                                    fontSize = 24.sp,
+                                    fontSize = titleSizeSp.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.5).sp,
+                                    letterSpacing = (-0.3).sp,
                                     color = c.textPrimary,
-                                    // 顶栏常驻工作台入口后，标题必须单行收敛，360dp 窄屏与大字号下都不许换行挤压
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    onTextLayout = { result ->
+                                        if (result.hasVisualOverflow && titleSizeSp > 15f) {
+                                            titleSizeSp = (titleSizeSp - 1.5f).coerceAtLeast(15f)
+                                        }
+                                    }
                                 )
                             }
                             if (currentTotalCount > 0) {
@@ -515,25 +522,27 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                                     Modifier
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(c.surfaceMuted)
-                                        .padding(horizontal = 8.5.dp, vertical = 2.5.dp)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = "$currentTotalCount",
-                                        fontSize = 12.sp,
+                                        fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = c.monoFamily,
-                                        color = c.textSecondary
+                                        color = c.textSecondary,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
                         }
 
-                        // 局域网工作台：右侧第一枚、跨 4 个 Tab 常驻的最高优先级入口，一眼可见一键直达
+                        // 局域网工作台：统一 34dp 紧凑图标位，给左侧标题留出充裕空间
                         LanWorkbenchTopButton(
                             running = lanState.running,
                             onClick = { nav.navigate("lan/transfer") }
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(5.dp))
                         // 回收站一级入口：随时一键直达，有已删除条目时挂清晰数字角标
                         Box {
                             TopActionIcon(
@@ -567,7 +576,7 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                                 }
                             }
                         }
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(5.dp))
                         TopActionIcon(
                             icon = Icons.Filled.Lock,
                             contentDescription = lockDescription,
@@ -576,7 +585,7 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                                 app.container.vaultManager.lock()
                             }
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(5.dp))
                         // 设置入口：右上角挂一枚克制的琥珀色小点，提示自动备份已逾期
                         Box {
                             TopActionIcon(

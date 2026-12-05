@@ -58,6 +58,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -428,20 +432,21 @@ internal fun TopActionIcon(
     tint: Color? = null
 ) {
     val c = BkTheme.colors
+    val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier
-            .size(36.dp)
+            .size(34.dp)
             .then(
                 if (!c.isDark) Modifier.shadow(
                     elevation = 0.75.dp,
-                    shape = RoundedCornerShape(11.dp),
+                    shape = shape,
                     ambientColor = Color(0x0F000000),
                     spotColor = Color(0x12000000)
                 ) else Modifier
             )
-            .clip(RoundedCornerShape(11.dp))
+            .clip(shape)
             .background(c.surface)
-            .border(0.5.dp, c.border, RoundedCornerShape(11.dp))
+            .border(0.5.dp, c.border, shape)
             .tactileClickable(pressedScale = 0.9f, haptic = true, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -449,21 +454,25 @@ internal fun TopActionIcon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint ?: c.textSecondary,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(17.dp)
         )
     }
 }
 
 /**
- * 首页顶栏「局域网工作台」胶囊入口：全站最显眼的一键直达位。
+ * 首页顶栏「局域网工作台」紧凑图标入口（与回收站、锁定、设置保持统一 34dp 视觉栅格，
+ * 把充裕的水平空间留给左上角分区标题，杜绝窄屏与大字号下标题被挤压成省略号）。
  *
- * 未运行 → 品牌色描边胶囊「工作台」+ 显示器图标，主动邀请点击；
- * 已运行 → 绿色胶囊「运行中」+ 实心圆点，离开首页也能一眼看到服务仍在跑。
+ * 未运行 → 品牌色柔和底 + 显示器图标；
+ * 已运行 → 翡翠绿柔和底 + 绿色显示器图标 + 右上角运行态绿点。
  */
 @Composable
 internal fun LanWorkbenchTopButton(running: Boolean, onClick: () -> Unit) {
     val c = BkTheme.colors
-    val shape = RoundedCornerShape(11.dp)
+    val shape = RoundedCornerShape(10.dp)
+    val label = stringResource(
+        if (running) R.string.home_lan_running else R.string.home_lan_workbench
+    )
     val bg by animateColorAsState(
         targetValue = if (running) c.okSoft else c.accentSoft,
         animationSpec = tween(160),
@@ -474,9 +483,14 @@ internal fun LanWorkbenchTopButton(running: Boolean, onClick: () -> Unit) {
         animationSpec = tween(160),
         label = "lanWorkbenchStroke"
     )
-    Row(
+    val glyphTint by animateColorAsState(
+        targetValue = if (running) c.ok else c.accent,
+        animationSpec = tween(160),
+        label = "lanWorkbenchTint"
+    )
+    Box(
         Modifier
-            .height(36.dp)
+            .size(34.dp)
             .then(
                 if (!c.isDark) Modifier.shadow(
                     elevation = 0.75.dp,
@@ -488,36 +502,22 @@ internal fun LanWorkbenchTopButton(running: Boolean, onClick: () -> Unit) {
             .clip(shape)
             .background(bg)
             .border(0.75.dp, stroke, shape)
-            .tactileClickable(pressedScale = 0.92f, haptic = true, onClick = onClick)
-            .padding(horizontal = 9.5.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+            }
+            .tactileClickable(pressedScale = 0.9f, haptic = true, onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
+        BkLanWorkbenchGlyph(tint = glyphTint, modifier = Modifier.size(16.5.dp))
         if (running) {
             Box(
                 Modifier
-                    .size(6.5.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 4.dp)
+                    .size(6.dp)
                     .clip(CircleShape)
                     .background(c.ok)
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = stringResource(R.string.home_lan_running),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = c.ok,
-                maxLines = 1,
-                softWrap = false
-            )
-        } else {
-            BkLanWorkbenchGlyph(tint = c.accent, modifier = Modifier.size(14.5.dp))
-            Spacer(Modifier.width(4.5.dp))
-            Text(
-                text = stringResource(R.string.home_lan_workbench),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = c.accent,
-                maxLines = 1,
-                softWrap = false
             )
         }
     }

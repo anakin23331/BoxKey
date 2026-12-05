@@ -32,7 +32,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import com.boxkey.vault.BoxKeyApp
-import com.boxkey.vault.autofill.AutofillMatcher
+import com.boxkey.vault.data.AccountTotpMatcher
 import com.boxkey.vault.data.ThemeMode
 import com.boxkey.vault.data.db.AccountEntry
 import com.boxkey.vault.data.db.TotpEntry
@@ -236,42 +236,11 @@ class QuickFillActivity : FragmentActivity() {
 /**
  * 找出与该账号关联的**首条**活跃 2FA。
  *
- * 两段式，与详情页 `matchLinkedTotps` 同源：
- * 1. 复用 [AutofillMatcher.matchTotps]（按网址域名 / `androidapp://` 包名匹配，防跨站猜测）；
- * 2. 账号只填了标题（如「GitHub」）没填网址时，兜底用 `issuer` 与标题做忽略大小写的双向包含。
+ * 直接复用 [AccountTotpMatcher.matchEntry]（与账号详情页同一套防线：
+ * 同平台账号身份精确匹配 > 无名 2FA 保守兜底），杜绝同平台多账号互相串号。
  */
-internal fun matchLinkedTotp(entry: AccountEntry, totps: List<TotpEntry>): TotpEntry? {
-    if (totps.isEmpty()) return null
-
-    val rawUrl = entry.websiteUrl?.trim().orEmpty()
-    val isAndroidApp = rawUrl.startsWith("androidapp://", ignoreCase = true)
-    val pkg = if (isAndroidApp) {
-        rawUrl.substringAfter("://").trim().takeIf { it.isNotEmpty() }
-    } else {
-        null
-    }
-    val domain = if (isAndroidApp) null else AutofillMatcher.extractHost(rawUrl)
-
-    val matched = AutofillMatcher.matchTotps(
-        entries = totps,
-        webDomain = domain,
-        webScheme = if (domain != null) "https" else null,
-        appPackage = pkg,
-        appLabel = entry.title
-    ).firstOrNull { it.deletedAt == null }
-    if (matched != null) return matched
-
-    val title = entry.title.trim()
-    if (title.isEmpty()) return null
-    return totps.firstOrNull { candidate ->
-        val issuer = candidate.issuer.trim()
-        candidate.deletedAt == null && issuer.isNotEmpty() && (
-            issuer.equals(title, ignoreCase = true) ||
-                (issuer.length >= 2 && title.contains(issuer, ignoreCase = true)) ||
-                (title.length >= 2 && issuer.contains(title, ignoreCase = true))
-            )
-    }
-}
+internal fun matchLinkedTotp(entry: AccountEntry, totps: List<TotpEntry>): TotpEntry? =
+    AccountTotpMatcher.matchEntry(entry, totps, limit = 1).firstOrNull()?.entry
 
 /**
  * 起一条通知栏接力会话：明文只进 [RelayCopyStore] 的进程内存，通知里只有一次性 token。

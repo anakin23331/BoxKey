@@ -79,8 +79,9 @@ import androidx.navigation.NavController
 import com.boxkey.vault.crypto.TotpAlgorithm
 import com.boxkey.vault.crypto.TotpCode
 import com.boxkey.vault.crypto.TotpGenerator
+import com.boxkey.vault.data.LinkedTotpMatch
+import com.boxkey.vault.data.LinkedTotpMatchReason
 import com.boxkey.vault.data.db.PasswordHistory
-import com.boxkey.vault.data.db.TotpEntry
 import com.boxkey.vault.ui.components.BkAvatar
 import com.boxkey.vault.ui.components.BkCopyButton
 import com.boxkey.vault.ui.components.BkDangerBlock
@@ -88,9 +89,11 @@ import com.boxkey.vault.ui.components.BkFieldRow
 import com.boxkey.vault.ui.components.BkGroupCard
 import com.boxkey.vault.ui.components.BkGroupDivider
 import com.boxkey.vault.ui.components.BkOpenExternalGlyph
+import com.boxkey.vault.ui.components.BkPill
 import com.boxkey.vault.ui.components.BkPinButton
 import com.boxkey.vault.ui.components.BkSectionLabel
 import com.boxkey.vault.ui.components.GroupPill
+import com.boxkey.vault.ui.components.PillStyle
 import com.boxkey.vault.ui.components.TagPill
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
@@ -269,10 +272,10 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
                             }
                         )
                         BkGroupCard {
-                            ui.linkedTotps.forEachIndexed { i, entry ->
+                            ui.linkedTotps.forEachIndexed { i, match ->
                                 if (i > 0) BkGroupDivider()
                                 LinkedTotpRow(
-                                    entry = entry,
+                                    match = match,
                                     nowMs = nowMs,
                                     onCopy = { code, totpId -> vm.copyTotp(code, totpId) }
                                 )
@@ -426,10 +429,11 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
  */
 @Composable
 private fun LinkedTotpRow(
-    entry: TotpEntry,
+    match: LinkedTotpMatch,
     nowMs: Long,
     onCopy: (code: String, totpId: Long) -> Unit
 ) {
+    val entry = match.entry
     val c = BkTheme.colors
     val haptics = LocalHapticFeedback.current
 
@@ -530,14 +534,25 @@ private fun LinkedTotpRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
-                text = entry.issuer.ifBlank { "2FA" },
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = c.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = entry.issuer.ifBlank { "2FA" },
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                val (badgeText, badgeStyle) = when (match.reason) {
+                    LinkedTotpMatchReason.ACCOUNT_MATCH -> "账号匹配" to PillStyle.OK
+                    LinkedTotpMatchReason.PLATFORM_FALLBACK -> "平台兜底" to PillStyle.MUT
+                }
+                BkPill(text = badgeText, style = badgeStyle, withDot = false)
+            }
             if (entry.account.isNotBlank()) {
                 Spacer(Modifier.height(1.dp))
                 Text(

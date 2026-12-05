@@ -2,26 +2,27 @@ package com.boxkey.vault.ui.detail
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.boxkey.vault.ai.AiProtocol
 import com.boxkey.vault.ai.AiSnippetGenerator
+import com.boxkey.vault.ai.ConnectivityTester
 import com.boxkey.vault.data.AccountRepository
+import com.boxkey.vault.data.AccountTotpMatcher
 import com.boxkey.vault.data.AiConfigRepository
 import com.boxkey.vault.data.GroupFilter
 import com.boxkey.vault.data.GroupRepository
+import com.boxkey.vault.data.LinkedTotpMatch
 import com.boxkey.vault.data.TotpRepository
 import com.boxkey.vault.data.db.AccountFull
 import com.boxkey.vault.data.db.AiConfigFull
 import com.boxkey.vault.data.db.GroupScope
-import com.boxkey.vault.data.db.TotpEntry
-import com.boxkey.vault.ai.ConnectivityTester
-import com.boxkey.vault.autofill.AutofillMatcher
 import com.boxkey.vault.ui.copyToClipboard
 import com.boxkey.vault.vault.VaultSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -39,8 +40,8 @@ class AccountDetailViewModel(
         val data: AccountFull? = null,
         val deleted: Boolean = false,
         val groupName: String? = null,
-        /** 与该账号关联的 2FA 条目（最多 3 条），用于详情页内嵌实时验证码。 */
-        val linkedTotps: List<TotpEntry> = emptyList()
+        /** 与该账号严格隔离匹配后的 2FA 条目（含命中来源，最多 3 条），用于详情页内嵌实时验证码。 */
+        val linkedTotps: List<LinkedTotpMatch> = emptyList()
     )
 
     private val _ui = MutableStateFlow(Ui())
@@ -59,7 +60,11 @@ class AccountDetailViewModel(
                 totps.observeAll("", GroupFilter.ALL)
             ) { w, allGroups, allTotps ->
                 // 分组名实时跟随分组重命名 / 删除（删除后返回 null，不再展示 GroupPill）
-                Triple(w, allGroups.firstOrNull { it.id == w?.entry?.groupId }?.name, matchLinkedTotps(w, allTotps))
+                Triple(
+                    w,
+                    allGroups.firstOrNull { it.id == w?.entry?.groupId }?.name,
+                    AccountTotpMatcher.match(w, allTotps)
+                )
             }.collect { (w, groupName, linked) ->
                 _ui.update { it.copy(data = w, groupName = groupName, linkedTotps = linked) }
             }
@@ -116,79 +121,6 @@ class AccountDetailViewModel(
     }
 }
 
-/**
- * 找出与该账号关联的 2FA 条目（最多 3 条，按相关度排序）。
- *
- * 两段式匹配：
- * 1. 主匹配复用 [AutofillMatcher.matchTotps]（与自动填充同一套防钓鱼隔离规则）：
- *    - `androidapp://<pkg>` → 按包名精确匹配原生 App；
- *    - 其它网址 → 取主机名按注册域 / 品牌词匹配。
- * 2. 兜底：账号只填了标题（「GitHub」）没填网址时，用 `issuer` 与标题做温和的双向包含，
- *    补足候选但绝不跨站猜测（标题 / issuer 都至少 2 个字符才参与）。
- *
- * 最后按 id 去重；若 `account` 与账号的用户名 / 邮箱一致（忽略大小写、非空）则排到最前，
- * 因为那通常就是「这个账号自己的那条 2FA」。
- */
-private fun matchLinkedTotps(w: AccountFull?, allTotps: List<TotpEntry>): List<TotpEntry> {
-    if (w == null || allTotps.isEmpty()) return emptyList()
-
-    val rawUrl = w.entry.websiteUrl?.trim().orEmpty()
-    val isAndroidApp = rawUrl.startsWith("androidapp://", ignoreCase = true)
-    val pkg = if (isAndroidApp) {
-        rawUrl.substringAfter("://").trim().takeIf { it.isNotEmpty() }
-    } else {
-        null
-    }
-    val domain = if (isAndroidApp) null else AutofillMatcher.extractHost(rawUrl)
-
-    val merged = LinkedHashMap<Long, TotpEntry>()
-    AutofillMatcher.matchTotps(
-        entries = allTotps,
-        webDomain = domain,
-        webScheme = if (domain != null) "https" else null,
-        appPackage = pkg,
-        appLabel = w.entry.title
-    ).forEach { merged[it.id] = it }
-
-    // 兜底：没填网址、只填了标题（如「GitHub」）的账号，用平台标题温和补足候选。
-    if (merged.size < LINKED_TOTP_LIMIT) {
-        val title = w.entry.title.trim()
-        if (title.isNotEmpty()) {
-            allTotps.asSequence()
-                .filter { it.id !in merged }
-                // 回收站里的条目不再展示验证码（与 AutofillMatcher 的过滤保持一致）
-                .filter { it.deletedAt == null }
-                .filter { e ->
-                    val issuer = e.issuer.trim()
-                    issuer.isNotEmpty() && (
-                        issuer.equals(title, ignoreCase = true) ||
-                            (issuer.length >= 2 && title.contains(issuer, ignoreCase = true)) ||
-                            (title.length >= 2 && issuer.contains(title, ignoreCase = true))
-                        )
-                }
-                .take(LINKED_TOTP_LIMIT - merged.size)
-                .forEach { merged[it.id] = it }
-        }
-    }
-
-    val username = w.entry.username.trim()
-    val email = w.entry.email?.trim().orEmpty()
-    // 同一账号名下常常有多条 2FA（工作号 / 小号），把 account 匹配的那条提前最实用。
-    fun isOwnAccount(entry: TotpEntry): Boolean {
-        val account = entry.account.trim()
-        if (account.isEmpty()) return false
-        return (username.isNotEmpty() && account.equals(username, ignoreCase = true)) ||
-            (email.isNotEmpty() && account.equals(email, ignoreCase = true))
-    }
-
-    return merged.values
-        .sortedWith(compareByDescending<TotpEntry> { isOwnAccount(it) })
-        .take(LINKED_TOTP_LIMIT)
-}
-
-/** 详情页最多内嵌展示的 2FA 条数。 */
-private const val LINKED_TOTP_LIMIT = 3
-
 class AiConfigDetailViewModel(
     private val app: Application,
     private val aiConfigs: AiConfigRepository,
@@ -204,20 +136,30 @@ class AiConfigDetailViewModel(
     private val _ui = MutableStateFlow(Ui())
     val ui = _ui.asStateFlow()
 
-    /** 连通性测试对话框状态（PRD 3.6：选 Key + 选模型 + 选端点 → 结果/详细原因）。 */
+    /**
+     * 连通性测试面板状态（v2 探测引擎）：
+     * - 结果直接渲染在测试面板内（[report]），并同步按 Key ID 缓存在 [sessionReports]；
+     * - 任意时刻均可取消正在运行的请求或关闭面板，绝不锁死用户交互。
+     */
     data class TestState(
         val visible: Boolean = false,
         val selectedKeyIndex: Int = 0,
-        val selectedModelIndex: Int = 0,
-        val endpoint: ConnectivityTester.Endpoint = ConnectivityTester.Endpoint.MODELS,
+        val protocol: AiProtocol = AiProtocol.OPENAI,
+        val protocolLockedByUser: Boolean = false,
+        val mode: ConnectivityTester.ProbeMode = ConnectivityTester.ProbeMode.SMART,
+        val openAiApiStyle: ConnectivityTester.OpenAiApiStyle = ConnectivityTester.OpenAiApiStyle.CHAT_COMPLETIONS,
+        val selectedModel: String = "",
         val running: Boolean = false,
-        val result: ConnectivityTester.Result? = null
+        val report: ConnectivityTester.ProbeReport? = null,
+        val sessionReports: Map<Long, ConnectivityTester.ProbeReport> = emptyMap(),
+        val latestReport: ConnectivityTester.ProbeReport? = null
     )
 
     private val _test = MutableStateFlow(TestState())
     val test = _test.asStateFlow()
 
     private var currentId: Long = -1
+    private var testJob: Job? = null
 
     fun load(id: Long) {
         if (currentId == id && _ui.value.data != null) return
@@ -231,11 +173,12 @@ class AiConfigDetailViewModel(
                 _ui.update { it.copy(data = w, groupName = groupName) }
                 _test.update { s ->
                     val keyCount = w?.keys?.size ?: 0
-                    val keyModels = w?.keys?.getOrNull(s.selectedKeyIndex)?.models?.size ?: 0
+                    val clampedIndex = if (keyCount > 0) s.selectedKeyIndex.coerceIn(0, keyCount - 1) else 0
+                    val validKeyIds = w?.keys?.map { it.id }?.toSet().orEmpty()
+                    val prunedReports = s.sessionReports.filterKeys { it in validKeyIds }
                     s.copy(
-                        selectedKeyIndex = if (keyCount > 0) s.selectedKeyIndex.coerceIn(0, keyCount - 1) else 0,
-                        // Key 无模型时区间为空，直接归零（coerceIn 空区间会抛异常）
-                        selectedModelIndex = if (keyModels > 0) s.selectedModelIndex.coerceIn(0, keyModels - 1) else 0
+                        selectedKeyIndex = clampedIndex,
+                        sessionReports = prunedReports
                     )
                 }
             }
@@ -243,63 +186,175 @@ class AiConfigDetailViewModel(
     }
 
     /**
-     * 打开测试对话框：按当前配置的 BaseURL / 首个模型自动推断协议，预选对应端点。
-     * 预选仍然是「不耗额优先」：OpenAI → /v1/models，Gemini → /v1beta/models，
-     * Anthropic 没有免额列表端点，只能落到 /v1/messages。
+     * 打开连通性测试面板；传入 [initialKeyIndex] 时直接定位到指定 Key，
+     * 自动按 BaseURL + 模型推断协议，并还原该 Key 本次会话最近一次诊断报告（如有）。
      */
-    fun showTestDialog() {
-        val d = _ui.value.data
-        val firstModel = d?.keys?.firstOrNull()?.models?.firstOrNull()
-        val initialEndpoint = when (
-            AiSnippetGenerator.detectProtocol(d?.entry?.baseUrl.orEmpty(), firstModel)
-        ) {
-            AiProtocol.ANTHROPIC -> ConnectivityTester.Endpoint.ANTHROPIC_MESSAGES
-            AiProtocol.GEMINI -> ConnectivityTester.Endpoint.GEMINI_MODELS
-            AiProtocol.OPENAI -> ConnectivityTester.Endpoint.MODELS
+    fun showTestDialog(initialKeyIndex: Int? = null) {
+        val d = _ui.value.data ?: return
+        if (d.keys.isEmpty()) return
+        testJob?.cancel()
+        testJob = null
+
+        val cur = _test.value
+        val targetIndex = (initialKeyIndex ?: cur.selectedKeyIndex).coerceIn(0, d.keys.lastIndex)
+        val targetKey = d.keys[targetIndex]
+        val keepExistingModel = initialKeyIndex == null &&
+            targetIndex == cur.selectedKeyIndex &&
+            cur.selectedModel.isNotBlank()
+        val initialModel = if (keepExistingModel) {
+            cur.selectedModel
+        } else {
+            targetKey.models.firstOrNull().orEmpty()
         }
-        _test.value = TestState(visible = true, endpoint = initialEndpoint)
+        val detectedProtocol = AiSnippetGenerator.detectProtocol(
+            d.entry.baseUrl,
+            initialModel.ifBlank { null }
+        )
+
+        _test.update { s ->
+            s.copy(
+                visible = true,
+                selectedKeyIndex = targetIndex,
+                protocol = detectedProtocol,
+                protocolLockedByUser = false,
+                selectedModel = initialModel,
+                running = false,
+                report = s.sessionReports[targetKey.id]
+            )
+        }
     }
 
+    /** 关闭测试面板：若请求进行中则立刻取消底层 HTTP 调用，但保留本次会话已有报告。 */
     fun hideTestDialog() {
-        if (!_test.value.running) _test.value = TestState(visible = false)
+        testJob?.cancel()
+        testJob = null
+        _test.update { it.copy(visible = false, running = false) }
     }
 
-    /**
-     * 切换 Key：同时把模型下标归零并清空上次结果。
-     * 不同 Key 捆绑的模型数量不同，沿用旧下标会越界（按钮点不动、界面像卡死），
-     * 旧结果也不应误导为当前 Key 的测试结论。
-     */
-    fun selectKey(index: Int) = _test.update {
-        it.copy(selectedKeyIndex = index, selectedModelIndex = 0, result = null)
+    /** 手动取消当前进行中的探测请求，不产生虚假错误。 */
+    fun cancelTest() {
+        testJob?.cancel()
+        testJob = null
+        _test.update { it.copy(running = false) }
     }
 
-    fun selectModel(index: Int) = _test.update { it.copy(selectedModelIndex = index) }
-    fun selectEndpoint(endpoint: ConnectivityTester.Endpoint) =
-        _test.update { it.copy(endpoint = endpoint, result = null) }
+    /** 切换 Key：自动同步该 Key 的首个捆绑模型与历史测试报告，避免拿上一把 Key 的结果误导用户。 */
+    fun selectKey(index: Int) {
+        val d = _ui.value.data ?: return
+        val key = d.keys.getOrNull(index) ?: return
+        if (_test.value.running) return
+        val firstModel = key.models.firstOrNull().orEmpty()
+        _test.update { s ->
+            val nextProtocol = if (s.protocolLockedByUser) {
+                s.protocol
+            } else {
+                AiSnippetGenerator.detectProtocol(d.entry.baseUrl, firstModel.ifBlank { null })
+            }
+            s.copy(
+                selectedKeyIndex = index,
+                selectedModel = firstModel,
+                protocol = nextProtocol,
+                report = s.sessionReports[key.id]
+            )
+        }
+    }
+
+    fun selectProtocol(protocol: AiProtocol) {
+        if (_test.value.running) return
+        _test.update { it.copy(protocol = protocol, protocolLockedByUser = true, report = null) }
+    }
+
+    fun selectMode(mode: ConnectivityTester.ProbeMode) {
+        if (_test.value.running) return
+        _test.update { it.copy(mode = mode, report = null) }
+    }
+
+    fun selectOpenAiApiStyle(style: ConnectivityTester.OpenAiApiStyle) {
+        if (_test.value.running) return
+        _test.update { it.copy(openAiApiStyle = style, report = null) }
+    }
+
+    fun updateModel(model: String) {
+        if (_test.value.running) return
+        val clean = model.replace("\n", "").replace("\r", "")
+        val baseUrl = _ui.value.data?.entry?.baseUrl.orEmpty()
+        _test.update { s ->
+            val nextProtocol = if (s.protocolLockedByUser || clean.isBlank()) {
+                s.protocol
+            } else {
+                AiSnippetGenerator.detectProtocol(baseUrl, clean.trim())
+            }
+            s.copy(selectedModel = clean, protocol = nextProtocol, report = null)
+        }
+    }
+
+    /** 点击探测发现的模型胶囊：自动填入模型并切换为「真实测通」，供用户确认后发起深测。 */
+    fun pickDiscoveredModelForInference(model: String) {
+        if (_test.value.running) return
+        val clean = model.trim()
+        if (clean.isEmpty()) return
+        val baseUrl = _ui.value.data?.entry?.baseUrl.orEmpty()
+        _test.update { s ->
+            val nextProtocol = if (s.protocolLockedByUser) {
+                s.protocol
+            } else {
+                AiSnippetGenerator.detectProtocol(baseUrl, clean)
+            }
+            s.copy(
+                selectedModel = clean,
+                protocol = nextProtocol,
+                mode = ConnectivityTester.ProbeMode.INFERENCE,
+                report = null
+            )
+        }
+    }
 
     fun startTest() {
         val d = _ui.value.data ?: return
         val s = _test.value
         if (s.running) return
         val key = d.keys.getOrNull(s.selectedKeyIndex) ?: return
-        // 列表类端点（/v1/models、/v1beta/models）不需要模型 ID：0 模型 Key 也能直接测连通性
-        val model = if (!s.endpoint.requiresModel) {
-            key.models.getOrNull(s.selectedModelIndex).orEmpty()
-        } else {
-            // chat / responses / messages / generateContent 必须带模型，没选中时不发请求
-            key.models.getOrNull(s.selectedModelIndex) ?: return
-        }
-        _test.update { it.copy(running = true, result = null) }
-        viewModelScope.launch {
-            val result = ConnectivityTester.run(d.entry.baseUrl, key.apiKey, model, s.endpoint)
-            _test.update { it.copy(running = false, result = result) }
-            val status = when (result) {
-                is ConnectivityTester.Result.Success -> "OK(${result.latencyMs}ms)"
-                is ConnectivityTester.Result.Failure ->
-                    result.code?.let { "HTTP_$it" } ?: "NETWORK_ERROR"
+        val trimmedModel = s.selectedModel.trim()
+        if (s.mode == ConnectivityTester.ProbeMode.INFERENCE && trimmedModel.isEmpty()) return
+
+        val keyLabel = key.name.ifBlank { "API Key #${s.selectedKeyIndex + 1}" }
+        val request = ConnectivityTester.ProbeRequest(
+            baseUrl = d.entry.baseUrl,
+            apiKey = key.apiKey,
+            protocol = s.protocol,
+            mode = s.mode,
+            model = trimmedModel,
+            openAiApiStyle = s.openAiApiStyle,
+            keyName = keyLabel
+        )
+
+        testJob?.cancel()
+        _test.update { it.copy(running = true, report = null) }
+        testJob = viewModelScope.launch {
+            try {
+                val report = ConnectivityTester.probe(request)
+                _test.update { cur ->
+                    cur.copy(
+                        running = false,
+                        report = report,
+                        latestReport = report,
+                        sessionReports = cur.sessionReports + (key.id to report)
+                    )
+                }
+                aiConfigs.recordTest(currentId, report.toCompactStatus())
+            } catch (e: CancellationException) {
+                _test.update { it.copy(running = false) }
+                throw e
+            } finally {
+                testJob = null
             }
-            aiConfigs.recordTest(currentId, status)
         }
+    }
+
+    /** 复制脱敏诊断报告（绝对不包含任何 API Key 明文）。 */
+    fun copyDiagnosticReport(report: ConnectivityTester.ProbeReport) {
+        copyToClipboard(app, "连通性诊断报告", formatSanitizedReport(report), sensitive = false)
+        viewModelScope.launch { aiConfigs.touch(currentId) }
     }
 
     fun copy(label: String, value: String) {
@@ -319,7 +374,43 @@ class AiConfigDetailViewModel(
         }
     }
 
+    override fun onCleared() {
+        testJob?.cancel()
+        super.onCleared()
+    }
+
     companion object {
+        /** 构造脱敏文本诊断报告，方便用户排查网关问题，绝不附带 API Key 明文。 */
+        internal fun formatSanitizedReport(report: ConnectivityTester.ProbeReport): String = buildString {
+            val status = if (report.success) "通过" else "失败"
+            appendLine("密盒 BoxKey · API 连通性诊断报告")
+            appendLine("结论：$status · ${report.headline}")
+            appendLine("协议 / 模式：${report.protocol.label} / ${report.mode.label}")
+            appendLine("测试 Key：${report.testedKeyName}")
+            report.testedModel?.takeIf { it.isNotBlank() }?.let {
+                appendLine("测试模型：$it")
+            }
+            report.responseModel?.takeIf { it.isNotBlank() }?.let {
+                appendLine("响应模型：$it")
+            }
+            appendLine("目标地址：${report.finalUrl.ifBlank { report.endpointPath }}")
+            appendLine("状态与耗时：${report.httpCode?.let { "HTTP $it" } ?: "无 HTTP 响应"} · ${report.latencyMs}ms")
+            if (report.detail.isNotBlank()) {
+                appendLine("详情：${report.detail}")
+            }
+            if (report.steps.isNotEmpty()) {
+                appendLine("诊断步骤：")
+                report.steps.forEachIndexed { idx, step ->
+                    val mark = if (step.ok) "✓" else "✗"
+                    val ms = step.latencyMs?.let { " (${it}ms)" }.orEmpty()
+                    appendLine("  ${idx + 1}. [$mark] ${step.title}$ms — ${step.detail}")
+                }
+            }
+            report.suggestion?.takeIf { it.isNotBlank() }?.let {
+                appendLine("排查建议：$it")
+            }
+        }.trimEnd()
+
         fun factory(vault: VaultSession) = viewModelFactory {
             initializer {
                 AiConfigDetailViewModel(

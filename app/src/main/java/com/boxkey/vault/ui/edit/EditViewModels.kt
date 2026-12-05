@@ -11,6 +11,7 @@ import com.boxkey.vault.data.CustomFieldInput
 import com.boxkey.vault.data.GroupRepository
 import com.boxkey.vault.data.TagRepository
 import com.boxkey.vault.data.db.AccountEntry
+import com.boxkey.vault.ai.AiSnippetGenerator
 import com.boxkey.vault.ai.ConnectivityTester
 import com.boxkey.vault.data.db.AiConfigEntry
 import com.boxkey.vault.data.db.GroupScope
@@ -391,7 +392,11 @@ class AiConfigEditViewModel(
         }
         viewModelScope.launch {
             _ui.update { it.copy(fetchingKeyIndex = keyIndex, fetchMessage = null) }
-            when (val r = ConnectivityTester.fetchModels(st.baseUrl, key.apiKey)) {
+            val protocol = AiSnippetGenerator.detectProtocol(
+                st.baseUrl,
+                key.models.firstOrNull { it.isNotBlank() }
+            )
+            when (val r = ConnectivityTester.fetchModels(st.baseUrl, key.apiKey, protocol)) {
                 is ConnectivityTester.FetchResult.Ok -> {
                     _ui.update { cur ->
                         val merged = (cur.keys.getOrNull(keyIndex)?.models ?: emptyList())
