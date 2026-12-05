@@ -30,8 +30,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -49,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -61,6 +65,8 @@ import com.boxkey.vault.R
 import com.boxkey.vault.crypto.TotpAlgorithm
 import com.boxkey.vault.crypto.TotpCode
 import com.boxkey.vault.crypto.TotpGenerator
+import com.boxkey.vault.data.AccountListRow
+import com.boxkey.vault.data.AccountPlatformGrouper
 import com.boxkey.vault.data.db.AccountWithTags
 import com.boxkey.vault.data.db.AiConfigWithTags
 import com.boxkey.vault.data.db.PromptSummary
@@ -68,6 +74,7 @@ import com.boxkey.vault.data.db.PromptType
 import com.boxkey.vault.data.db.TotpEntry
 import com.boxkey.vault.ui.components.BkAvatar
 import com.boxkey.vault.ui.components.BkCopyButton
+import com.boxkey.vault.ui.components.BkGroupDivider
 import com.boxkey.vault.ui.components.BkPill
 import com.boxkey.vault.ui.components.GroupPill
 import com.boxkey.vault.ui.components.PillStyle
@@ -606,6 +613,311 @@ internal fun AccountCard(
     )
 }
 
+/**
+ * 同平台多账号折叠卡片（方案 A）：
+ * - 收起态：视觉几何与 [VaultEntryCard] 完全统一，展示平台标题 +「N 个账号」徽标 + 前两条账号预览；
+ * - 展开态：原地弹簧展开紧凑子账号列表，每行支持一键复制「账号」、一键复制「密码」、点整行进详情、长按呼出操作菜单。
+ */
+@Composable
+internal fun AccountPlatformGroupCard(
+    group: AccountListRow.PlatformGroup,
+    expanded: Boolean,
+    showGroupBadgeOnCard: Boolean,
+    groupMap: Map<Long, String>,
+    onToggleExpand: () -> Unit,
+    onOpenAccount: (Long) -> Unit,
+    onCopyUsername: (AccountWithTags, String) -> Unit,
+    onCopyPassword: (AccountWithTags) -> Unit,
+    onLongClickAccount: (AccountWithTags) -> Unit
+) {
+    val c = BkTheme.colors
+    val cardBorder by animateColorAsState(
+        targetValue = if (expanded) c.accent.copy(alpha = 0.35f) else c.border,
+        animationSpec = tween(180),
+        label = "platformGroupBorder"
+    )
+    val cardBorderWidth by animateDpAsState(
+        targetValue = if (expanded) 0.85.dp else 0.5.dp,
+        animationSpec = tween(180),
+        label = "platformGroupBorderWidth"
+    )
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = BkMotion.smooth(),
+        label = "platformGroupArrow"
+    )
+    val noUsername = stringResource(R.string.home_account_no_username)
+    val countLabel = stringResource(R.string.home_platform_group_count, group.items.size)
+    val toggleDesc = stringResource(
+        if (expanded) R.string.home_platform_group_collapse else R.string.home_platform_group_expand
+    )
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = c.surface,
+        border = BorderStroke(cardBorderWidth, cardBorder),
+        shadowElevation = if (c.isDark) 0.dp else 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            // 折叠组头部：点整行即原地展开 / 收起
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .tactileClickable(pressedScale = 0.99f, haptic = true, onClick = onToggleExpand)
+                    .padding(start = 14.dp, end = 12.dp, top = 13.dp, bottom = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BkAvatar(name = group.displayTitle, size = 44.dp, pinned = group.anyPinned)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = group.displayTitle,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        BkPill(text = countLabel, style = PillStyle.BRAND, withDot = false)
+                    }
+                    Spacer(Modifier.height(3.5.dp))
+                    Text(
+                        text = group.subtitlePreview.ifBlank { noUsername },
+                        fontSize = 12.5.sp,
+                        color = c.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (expanded) c.accentSoft else c.surfaceMuted),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = toggleDesc,
+                        tint = if (expanded) c.accent else c.textSecondary,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .graphicsLayer { rotationZ = arrowRotation }
+                    )
+                }
+            }
+
+            // 展开区：原地列出同平台全部子账号
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(BkMotion.smooth()) + fadeIn(tween(170)),
+                exit = shrinkVertically(BkMotion.smooth()) + fadeOut(tween(120))
+            ) {
+                Column {
+                    BkGroupDivider(startIndent = 0.dp)
+                    group.items.forEachIndexed { idx, item ->
+                        if (idx > 0) BkGroupDivider(startIndent = 14.dp)
+                        PlatformSubAccountRow(
+                            w = item,
+                            parentTitle = group.displayTitle,
+                            groupName = if (showGroupBadgeOnCard) {
+                                item.entry.groupId?.let { groupMap[it] }
+                            } else null,
+                            onOpen = { onOpenAccount(item.entry.id) },
+                            onCopyUsername = { value -> onCopyUsername(item, value) },
+                            onCopyPassword = { onCopyPassword(item) },
+                            onLongClick = { onLongClickAccount(item) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 折叠卡展开后的单条子账号行：主标识 + 可选副说明 + 「账号 / 密码」双快抄胶囊。 */
+@Composable
+private fun PlatformSubAccountRow(
+    w: AccountWithTags,
+    parentTitle: String,
+    groupName: String?,
+    onOpen: () -> Unit,
+    onCopyUsername: (String) -> Unit,
+    onCopyPassword: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val c = BkTheme.colors
+    val noUsername = stringResource(R.string.home_account_no_username)
+    val userLabel = stringResource(R.string.home_account_copy_user_pill)
+    val passLabel = stringResource(R.string.home_account_copy_pass_pill)
+    val copiedLabel = stringResource(R.string.home_account_copied_pill)
+
+    val primary = AccountPlatformGrouper.accountIdentifier(w.entry).ifBlank { noUsername }
+    val copyableUser = w.entry.username.trim().ifEmpty { w.entry.email?.trim().orEmpty() }
+    val secondaryHint = buildString {
+        val trimmedTitle = w.entry.title.trim()
+        if (trimmedTitle.isNotEmpty() && !trimmedTitle.equals(parentTitle, ignoreCase = true) &&
+            !trimmedTitle.equals(primary, ignoreCase = true)
+        ) {
+            append(trimmedTitle)
+        }
+        val email = w.entry.email?.trim().orEmpty()
+        if (email.isNotEmpty() && !email.equals(primary, ignoreCase = true)) {
+            if (isNotEmpty()) append(" · ")
+            append(email)
+        }
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .tactileCombinedClickable(onClick = onOpen, onLongClick = onLongClick)
+            .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (w.entry.pinned) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(c.gold)
+                    )
+                }
+                Text(
+                    text = primary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (groupName != null || secondaryHint.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (groupName != null) {
+                        GroupPill(name = groupName, compact = true)
+                    }
+                    if (secondaryHint.isNotEmpty()) {
+                        Text(
+                            text = secondaryHint,
+                            fontSize = 11.5.sp,
+                            color = c.textTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (copyableUser.isNotEmpty()) {
+                SubAccountCopyPill(
+                    label = userLabel,
+                    copiedLabel = copiedLabel,
+                    accentTone = false,
+                    onCopy = { onCopyUsername(copyableUser) }
+                )
+            }
+            if (w.entry.password.isNotBlank()) {
+                SubAccountCopyPill(
+                    label = passLabel,
+                    copiedLabel = copiedLabel,
+                    accentTone = true,
+                    onCopy = onCopyPassword
+                )
+            }
+        }
+    }
+}
+
+/** 子账号行内紧凑快抄胶囊：点击触觉反馈 + 1.2s 翡翠绿「✓ 已复制」态变。 */
+@Composable
+private fun SubAccountCopyPill(
+    label: String,
+    copiedLabel: String,
+    accentTone: Boolean,
+    onCopy: () -> Unit
+) {
+    val c = BkTheme.colors
+    val haptics = LocalHapticFeedback.current
+    var copied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1200)
+            copied = false
+        }
+    }
+
+    val bg by animateColorAsState(
+        targetValue = when {
+            copied -> c.okSoft
+            accentTone -> c.accentSoft
+            else -> c.surfaceMuted
+        },
+        animationSpec = tween(150),
+        label = "subCopyBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = when {
+            copied -> c.ok
+            accentTone -> c.accent
+            else -> c.textSecondary
+        },
+        animationSpec = tween(150),
+        label = "subCopyFg"
+    )
+
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(bg)
+            .tactileClickable(pressedScale = 0.92f) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCopy()
+                copied = true
+            }
+            .padding(horizontal = 9.dp, vertical = 5.5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        if (copied) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(12.dp)
+            )
+        }
+        Text(
+            text = if (copied) copiedLabel else label,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 internal fun AiConfigCard(
     w: AiConfigWithTags,
@@ -621,11 +933,18 @@ internal fun AiConfigCard(
     val okLabel = stringResource(R.string.home_ai_status_ok)
     val statusBadge: (@Composable () -> Unit)? = when {
         status == null -> null
-        status == "OK" || status.startsWith("OK(") -> {
+        status == "OK" || status.startsWith("OK(") || status.startsWith("OK ") -> {
             { BkPill(okLabel, PillStyle.OK, withDot = true) }
         }
         else -> {
-            { BkPill(status.removePrefix("HTTP_"), PillStyle.ERR, withDot = true) }
+            val shortErr = status
+                .removePrefix("FAIL ")
+                .substringBefore(" ·")
+                .removePrefix("HTTP_")
+                .trim()
+                .ifEmpty { "FAIL" }
+            val badge: @Composable () -> Unit = { BkPill(shortErr, PillStyle.ERR, withDot = true) }
+            badge
         }
     }
     val host = w.entry.baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')

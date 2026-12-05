@@ -63,6 +63,11 @@ class SettingsStore(context: Context) {
     )
     val homeSortOrder: StateFlow<HomeSortOrder> = _homeSortOrder
 
+    /** 账号列表是否按同平台折叠聚合（默认开启；用户可在排序菜单随时切回平铺）。 */
+    private val _groupSamePlatformAccounts =
+        MutableStateFlow(prefs.getBoolean(KEY_GROUP_SAME_PLATFORM_ACCOUNTS, true))
+    val groupSamePlatformAccounts: StateFlow<Boolean> = _groupSamePlatformAccounts
+
     /**
      * 自动填充「保存新账号」提示：识别到未知登录表单并成功填充后，是否询问用户
      * 将凭据存入密盒。默认开启（true）；关闭后只填充、不再打扰。
@@ -136,6 +141,11 @@ class SettingsStore(context: Context) {
     fun setHomeSortOrder(order: HomeSortOrder) {
         prefs.edit().putString(KEY_HOME_SORT_ORDER, order.name).apply()
         _homeSortOrder.value = order
+    }
+
+    fun setGroupSamePlatformAccounts(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GROUP_SAME_PLATFORM_ACCOUNTS, enabled).apply()
+        _groupSamePlatformAccounts.value = enabled
     }
 
     fun setAutofillSavePrompt(enabled: Boolean) {
@@ -327,6 +337,7 @@ class SettingsStore(context: Context) {
         const val KEY_LOCK_THROTTLE_UNTIL_ELAPSED_MS = "lock_throttle_until_elapsed_ms"
         const val KEY_LOCK_THROTTLE_DURATION_MS = "lock_throttle_duration_ms"
         const val KEY_HOME_SORT_ORDER = "home_sort_order"
+        const val KEY_GROUP_SAME_PLATFORM_ACCOUNTS = "group_same_platform_accounts"
         const val KEY_CLIPBOARD_CLEAR_SEC = "clipboard_clear_sec"
         const val KEY_BIOMETRIC_DISABLED = "biometric_disabled_by_user"
         const val KEY_AUTOFILL_SAVE_PROMPT = "autofill_save_prompt"

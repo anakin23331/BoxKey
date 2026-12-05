@@ -123,6 +123,7 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
     val groupFilter by vm.groupFilter.collectAsState()
     val list by vm.list.collectAsState()
     val sortOrder by vm.sortOrder.collectAsState()
+    val groupSamePlatform by vm.groupSamePlatformAccounts.collectAsState()
     val accountCount by vm.accountCount.collectAsState()
     val aiCount by vm.aiCount.collectAsState()
     val promptCount by vm.promptCount.collectAsState()
@@ -858,6 +859,14 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                                     showGroupToolsMenu = false
                                     nav.navigate("security/audit")
                                 }
+                            } else null,
+                            // 账号 Tab 专属：同平台多账号折叠合并开关
+                            groupSamePlatform = if (tab == 0) groupSamePlatform else null,
+                            onToggleGroupSamePlatform = if (tab == 0) {
+                                {
+                                    vm.setGroupSamePlatformAccounts(!groupSamePlatform)
+                                    showGroupToolsMenu = false
+                                }
                             } else null
                         )
                     }
@@ -958,6 +967,7 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
 
                     0 -> AccountTabContent(
                         items = (list as? HomeList.Accounts)?.items.orEmpty(),
+                        groupSamePlatform = groupSamePlatform,
                         filtered = filtered,
                         query = query,
                         searchMatches = searchMatches,

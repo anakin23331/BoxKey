@@ -20,6 +20,11 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.boxkey.vault.BoxKeyApp
 import com.boxkey.vault.R
+import com.boxkey.vault.data.AccountListRow
+import com.boxkey.vault.data.AccountPlatformGrouper
 import com.boxkey.vault.data.db.AccountWithTags
 import com.boxkey.vault.data.db.AiConfigWithTags
 import com.boxkey.vault.data.db.PromptSummary
@@ -46,6 +53,7 @@ import com.boxkey.vault.ui.theme.tactileClickable
 @Composable
 internal fun AccountTabContent(
     items: List<AccountWithTags>,
+    groupSamePlatform: Boolean,
     filtered: Boolean,
     query: String,
     searchMatches: List<Int>,
@@ -60,6 +68,24 @@ internal fun AccountTabContent(
     onLongClick: (ActionTarget) -> Unit
 ) {
     val clipPasswordLabel = stringResource(R.string.home_clip_password)
+    val clipUsernameLabel = stringResource(R.string.home_clip_username)
+    // 批量多选态自动展平为逐条卡片，保证多选勾选语义清晰；返回常态自动恢复折叠记忆。
+    val rows = remember(items, groupSamePlatform, selectionMode) {
+        AccountPlatformGrouper.buildListRows(
+            sortedItems = items,
+            enabled = groupSamePlatform && !selectionMode
+        )
+    }
+    var expandedKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
+
+    fun toActionTarget(w: AccountWithTags) = ActionTarget(
+        target = HomeViewModel.DeleteTarget.ACCOUNT,
+        id = w.entry.id,
+        title = w.entry.title,
+        subtitle = w.entry.username.takeIf { it.isNotBlank() } ?: w.entry.email,
+        pinned = w.entry.pinned
+    )
+
     if (items.isEmpty()) {
         BkEmpty(
             icon = Icons.Filled.Search,
@@ -98,31 +124,53 @@ internal fun AccountTabContent(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(items, key = { it.entry.id }) { w ->
+            items(rows, key = { it.stableKey }) { row ->
                 Box(Modifier.animateItem()) {
-                    AccountCard(
-                        w = w,
-                        groupName = if (showGroupBadgeOnCard) w.entry.groupId?.let { groupMap[it] } else null,
-                        selectionMode = selectionMode,
-                        selected = w.entry.id in selectedIds,
-                        onToggleSelect = { vm.toggleSelect(w.entry.id) },
-                        onOpen = { nav.navigate("account/detail/${w.entry.id}") },
-                        onCopyPassword = {
-                            copyToClipboard(app, clipPasswordLabel, w.entry.password)
-                            vm.touchAccount(w.entry.id)
-                        },
-                        onLongClick = {
-                            onLongClick(
-                                ActionTarget(
-                                    target = HomeViewModel.DeleteTarget.ACCOUNT,
-                                    id = w.entry.id,
-                                    title = w.entry.title,
-                                    subtitle = w.entry.username.takeIf { it.isNotBlank() } ?: w.entry.email,
-                                    pinned = w.entry.pinned
-                                )
+                    when (row) {
+                        is AccountListRow.Single -> {
+                            val w = row.item
+                            AccountCard(
+                                w = w,
+                                groupName = if (showGroupBadgeOnCard) w.entry.groupId?.let { groupMap[it] } else null,
+                                selectionMode = selectionMode,
+                                selected = w.entry.id in selectedIds,
+                                onToggleSelect = { vm.toggleSelect(w.entry.id) },
+                                onOpen = { nav.navigate("account/detail/${w.entry.id}") },
+                                onCopyPassword = {
+                                    copyToClipboard(app, clipPasswordLabel, w.entry.password)
+                                    vm.touchAccount(w.entry.id)
+                                },
+                                onLongClick = { onLongClick(toActionTarget(w)) }
                             )
                         }
-                    )
+
+                        is AccountListRow.PlatformGroup -> {
+                            val isExpanded = row.groupKey in expandedKeys
+                            AccountPlatformGroupCard(
+                                group = row,
+                                expanded = isExpanded,
+                                showGroupBadgeOnCard = showGroupBadgeOnCard,
+                                groupMap = groupMap,
+                                onToggleExpand = {
+                                    expandedKeys = if (isExpanded) {
+                                        expandedKeys - row.groupKey
+                                    } else {
+                                        expandedKeys + row.groupKey
+                                    }
+                                },
+                                onOpenAccount = { id -> nav.navigate("account/detail/$id") },
+                                onCopyUsername = { w, value ->
+                                    copyToClipboard(app, clipUsernameLabel, value, sensitive = false)
+                                    vm.touchAccount(w.entry.id)
+                                },
+                                onCopyPassword = { w ->
+                                    copyToClipboard(app, clipPasswordLabel, w.entry.password)
+                                    vm.touchAccount(w.entry.id)
+                                },
+                                onLongClickAccount = { w -> onLongClick(toActionTarget(w)) }
+                            )
+                        }
+                    }
                 }
             }
         }

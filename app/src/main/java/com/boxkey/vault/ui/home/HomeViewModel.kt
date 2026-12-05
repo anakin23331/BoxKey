@@ -113,6 +113,12 @@ class HomeViewModel(
 
     fun setSortOrder(order: HomeSortOrder) = settings.setHomeSortOrder(order)
 
+    /** 账号列表是否按同平台折叠聚合（持久化在 [SettingsStore]，默认开启）。 */
+    val groupSamePlatformAccounts: StateFlow<Boolean> = settings.groupSamePlatformAccounts
+
+    fun setGroupSamePlatformAccounts(enabled: Boolean) =
+        settings.setGroupSamePlatformAccounts(enabled)
+
     /** 搜索态分类筛选（全部 / 账号 / AI / 提示词 / 2FA）；搜索词清空时自动回到「全部」。 */
     val searchScope = MutableStateFlow(SearchScope.ALL)
 

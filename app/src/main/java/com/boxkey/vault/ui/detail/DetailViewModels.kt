@@ -9,7 +9,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.boxkey.vault.ai.AiProtocol
 import com.boxkey.vault.ai.AiSnippetGenerator
 import com.boxkey.vault.ai.ConnectivityTester
+import com.boxkey.vault.data.AccountPlatformGrouper
 import com.boxkey.vault.data.AccountRepository
+import com.boxkey.vault.data.AccountSibling
 import com.boxkey.vault.data.AccountTotpMatcher
 import com.boxkey.vault.data.AiConfigRepository
 import com.boxkey.vault.data.GroupFilter
@@ -41,35 +43,55 @@ class AccountDetailViewModel(
         val deleted: Boolean = false,
         val groupName: String? = null,
         /** 与该账号严格隔离匹配后的 2FA 条目（含命中来源，最多 3 条），用于详情页内嵌实时验证码。 */
-        val linkedTotps: List<LinkedTotpMatch> = emptyList()
+        val linkedTotps: List<LinkedTotpMatch> = emptyList(),
+        /** 同平台兄弟账号（含自身；仅总数 ≥ 2 时非空），用于详情页顶部一键原地切号。 */
+        val siblings: List<AccountSibling> = emptyList()
     )
 
     private val _ui = MutableStateFlow(Ui())
     val ui = _ui.asStateFlow()
 
     private var currentId: Long = -1
+    private var loadJob: Job? = null
 
     fun load(id: Long) {
-        if (currentId == id && _ui.value.data != null) return
+        if (currentId == id && loadJob?.isActive == true && _ui.value.data != null) return
         currentId = id
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             accounts.touch(id) // 查看详情计入最近使用（PRD 3.3）
             combine(
                 accounts.observeFullById(id),
                 groups.observeByScope(GroupScope.ACCOUNT),
-                totps.observeAll("", GroupFilter.ALL)
-            ) { w, allGroups, allTotps ->
-                // 分组名实时跟随分组重命名 / 删除（删除后返回 null，不再展示 GroupPill）
-                Triple(
-                    w,
-                    allGroups.firstOrNull { it.id == w?.entry?.groupId }?.name,
-                    AccountTotpMatcher.match(w, allTotps)
+                totps.observeAll("", GroupFilter.ALL),
+                accounts.observeAll("", null)
+            ) { w, allGroups, allTotps, allAccounts ->
+                val groupName = allGroups.firstOrNull { it.id == w?.entry?.groupId }?.name
+                val linked = AccountTotpMatcher.match(w, allTotps)
+                val siblings = AccountPlatformGrouper.findSiblings(
+                    current = w?.entry,
+                    allAccounts = allAccounts.map { it.entry }
                 )
-            }.collect { (w, groupName, linked) ->
-                _ui.update { it.copy(data = w, groupName = groupName, linkedTotps = linked) }
+                LoadedAccountState(w, groupName, linked, siblings)
+            }.collect { loaded ->
+                _ui.update {
+                    it.copy(
+                        data = loaded.data,
+                        groupName = loaded.groupName,
+                        linkedTotps = loaded.linkedTotps,
+                        siblings = loaded.siblings
+                    )
+                }
             }
         }
     }
+
+    private data class LoadedAccountState(
+        val data: AccountFull?,
+        val groupName: String?,
+        val linkedTotps: List<LinkedTotpMatch>,
+        val siblings: List<AccountSibling>
+    )
 
     /** 内嵌 2FA 的复制：写剪贴板并同时记录 2FA / 账号的最近使用时间。 */
     fun copyTotp(code: String, totpId: Long) {

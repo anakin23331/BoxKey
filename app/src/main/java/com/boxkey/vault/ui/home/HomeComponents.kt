@@ -539,7 +539,9 @@ internal fun GroupToolbarDropdownButton(
     onSelectSort: (HomeSortOrder) -> Unit,
     onManageGroups: () -> Unit,
     onEnterSelection: () -> Unit,
-    onOpenAudit: (() -> Unit)? = null
+    onOpenAudit: (() -> Unit)? = null,
+    groupSamePlatform: Boolean? = null,
+    onToggleGroupSamePlatform: (() -> Unit)? = null
 ) {
     val c = BkTheme.colors
     val customSort = sortOrder != HomeSortOrder.RECENT_USED
@@ -645,6 +647,63 @@ internal fun GroupToolbarDropdownButton(
                 thickness = 0.5.dp,
                 color = c.border
             )
+
+            // 账号 Tab 专属视图开关：同平台多账号折叠合并 / 平铺显示
+            val toggleGrouping = onToggleGroupSamePlatform
+            if (groupSamePlatform != null && toggleGrouping != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (groupSamePlatform) c.accentSoft.copy(alpha = 0.55f) else Color.Transparent)
+                        .tactileClickable(pressedScale = 0.97f, haptic = true, onClick = toggleGrouping)
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.home_group_same_platform_title),
+                            fontSize = 13.5.sp,
+                            fontWeight = if (groupSamePlatform) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (groupSamePlatform) c.accent else c.textPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.home_group_same_platform_desc),
+                            fontSize = 11.sp,
+                            color = c.textTertiary
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(if (groupSamePlatform) c.accent else Color.Transparent)
+                            .border(
+                                width = if (groupSamePlatform) 0.dp else 1.4.dp,
+                                color = if (groupSamePlatform) Color.Transparent else c.borderStrong,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (groupSamePlatform) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = stringResource(R.string.home_cd_selected),
+                                tint = c.onAccent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    thickness = 0.5.dp,
+                    color = c.border
+                )
+            }
 
             Row(
                 Modifier

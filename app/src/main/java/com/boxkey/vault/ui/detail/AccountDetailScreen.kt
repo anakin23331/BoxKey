@@ -16,6 +16,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -57,6 +61,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +84,7 @@ import androidx.navigation.NavController
 import com.boxkey.vault.crypto.TotpAlgorithm
 import com.boxkey.vault.crypto.TotpCode
 import com.boxkey.vault.crypto.TotpGenerator
+import com.boxkey.vault.data.AccountSibling
 import com.boxkey.vault.data.LinkedTotpMatch
 import com.boxkey.vault.data.LinkedTotpMatchReason
 import com.boxkey.vault.data.db.PasswordHistory
@@ -118,10 +124,14 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    var activeAccountId by rememberSaveable(accountId) { mutableLongStateOf(accountId) }
     var showPw by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    LaunchedEffect(accountId) { vm.load(accountId) }
+    LaunchedEffect(activeAccountId) {
+        showPw = false
+        vm.load(activeAccountId)
+    }
     LaunchedEffect(ui.deleted) { if (ui.deleted) nav.popBackStack() }
 
     // 无浏览器 / 无匹配 Activity 时只温和提示，绝不把异常抛给用户。
@@ -159,7 +169,7 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
                         modifier = Modifier
                             .padding(end = 12.dp)
                             .tactileClickable(pressedScale = 0.94f) {
-                                nav.navigate("account/edit?accountId=$accountId")
+                                nav.navigate("account/edit?accountId=$activeAccountId")
                             }
                     ) {
                         Text(
@@ -211,6 +221,23 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
                             color = c.textSecondary
                         )
                     }
+                }
+
+                // 同平台多账号快切胶囊（无需退出重进，原地一键切换）
+                AnimatedVisibility(
+                    visible = ui.siblings.size >= 2,
+                    enter = expandVertically(BkMotion.smooth()) + fadeIn(tween(180)),
+                    exit = shrinkVertically(BkMotion.smooth()) + fadeOut(tween(120))
+                ) {
+                    SiblingAccountSwitcherBar(
+                        siblings = ui.siblings,
+                        activeId = activeAccountId,
+                        onSelect = { targetId ->
+                            if (targetId != activeAccountId) {
+                                activeAccountId = targetId
+                            }
+                        }
+                    )
                 }
 
                 if (ui.groupName != null || d.tags.isNotEmpty()) {
@@ -415,6 +442,86 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
                 TextButton({ confirmDelete = false }) { Text("取消", color = c.textSecondary) }
             }
         )
+    }
+}
+
+/* ============ 同平台账号原地快切栏 ============ */
+
+/**
+ * 同平台存在多个账号时展示的横向快切条：点击胶囊原地切换当前详情页到对应兄弟账号，
+ * 自动遮蔽密码并同步刷新 2FA、历史密码、自定义字段与备注，无需反复返回列表。
+ */
+@Composable
+private fun SiblingAccountSwitcherBar(
+    siblings: List<AccountSibling>,
+    activeId: Long,
+    onSelect: (Long) -> Unit
+) {
+    val c = BkTheme.colors
+    val haptics = LocalHapticFeedback.current
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(
+            text = "同平台账号（${siblings.size}）· 点击切换",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = c.textTertiary,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            items(siblings, key = { it.entry.id }) { sibling ->
+                val selected = sibling.entry.id == activeId
+                val bg by animateColorAsState(
+                    targetValue = if (selected) c.accent else c.surface,
+                    animationSpec = tween(160),
+                    label = "siblingBg"
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (selected) c.onAccent else c.textPrimary,
+                    animationSpec = tween(160),
+                    label = "siblingFg"
+                )
+                val stroke by animateColorAsState(
+                    targetValue = if (selected) c.accent else c.borderStrong,
+                    animationSpec = tween(160),
+                    label = "siblingStroke"
+                )
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(bg)
+                        .border(0.75.dp, stroke, RoundedCornerShape(999.dp))
+                        .tactileClickable(pressedScale = 0.94f) {
+                            if (!selected) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(sibling.entry.id)
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (sibling.entry.pinned) {
+                        Box(
+                            Modifier
+                                .size(5.5.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) c.onAccent.copy(alpha = 0.9f) else c.gold)
+                        )
+                    }
+                    Text(
+                        text = sibling.chipLabel,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = fg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }
 

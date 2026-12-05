@@ -81,6 +81,8 @@
     <string name="home_sort_recent">Recently used</string>
     <string name="home_sort_name_asc">Name A–Z</string>
     <string name="home_sort_updated">Recently updated</string>
+    <string name="home_group_same_platform_title">Group same-platform</string>
+    <string name="home_group_same_platform_desc">Collapse multiple accounts per site</string>
     <string name="home_cd_selected">Selected</string>
     <string name="home_group_manage">Manage groups</string>
     <string name="home_group_new">New group</string>
@@ -126,6 +128,14 @@
     <string name="home_account_no_username">No username</string>
     <string name="home_cd_copy_password">Copy password</string>
     <string name="home_clip_password">Password</string>
+    <string name="home_clip_username">Username</string>
+    <string name="home_cd_copy_username">Copy username</string>
+    <string name="home_platform_group_count">%1$d accounts</string>
+    <string name="home_platform_group_expand">Expand accounts</string>
+    <string name="home_platform_group_collapse">Collapse accounts</string>
+    <string name="home_account_copy_user_pill">User</string>
+    <string name="home_account_copy_pass_pill">Pass</string>
+    <string name="home_account_copied_pill">Copied</string>
 
     <!-- AI config card -->
     <string name="home_ai_status_ok">Available</string>
