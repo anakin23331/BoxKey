@@ -28,7 +28,14 @@ import com.boxkey.vault.vault.BackupManager
 import com.boxkey.vault.vault.BackupUploader
 import com.boxkey.vault.vault.CsvImporter
 import com.boxkey.vault.vault.CsvParseResult
+import com.boxkey.vault.vault.ExportDirKind
+import com.boxkey.vault.vault.ExportDirectoryManager
+import com.boxkey.vault.vault.ExportFileRecognition
+import com.boxkey.vault.vault.ExportedFolderFile
 import com.boxkey.vault.vault.VaultState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,11 +68,16 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** 界面语言偏好（跟随系统 / 简体中文 / English）。 */
     val appLanguage: StateFlow<AppLanguage> = container.settings.appLanguage
 
-    /**
-     * 备份是否排除提示词图片：为 true 时导出走「精简备份」。
+    /** 备份是否排除提示词图片：为 true 时导出走「精简备份」。
      * 默认 false（包含图片），与历史导出行为完全一致。
      */
     val backupExcludeImages: StateFlow<Boolean> = container.settings.backupExcludeImages
+
+    /** 加密备份导出目录 URI（SAF 持久树权限）；null 表示每次导出由系统选择保存位置。 */
+    val backupExportDirUri: StateFlow<String?> = container.settings.backupExportDirUri
+
+    /** CSV 导出目录 URI（SAF 持久树权限）；null 表示每次导出由系统选择保存位置。 */
+    val csvExportDirUri: StateFlow<String?> = container.settings.csvExportDirUri
 
     /** 自动填充「保存新账号」提示开关（默认开启，关闭后只填充不再打扰）。 */
     val autofillSavePrompt: StateFlow<Boolean> = container.settings.autofillSavePrompt
@@ -326,6 +338,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openExportDialog() {
         _export.value = ExportUi(dialogOpen = true)
+        refreshExportFolders()
     }
     fun dismissExportDialog() {
         if (!_export.value.busy) _export.value = ExportUi()
@@ -361,6 +374,32 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                     container.backupManager(session)
                         .export(password, includePromptImages = includeImages)
                 }
+                val savedDirUri = container.settings.backupExportDirUri.value
+                val app = getApplication<Application>()
+                if (!savedDirUri.isNullOrBlank() &&
+                    withContext(Dispatchers.IO) {
+                        ExportDirectoryManager.hasValidTreePermission(app, savedDirUri)
+                    }
+                ) {
+                    val fileName = "boxkey-backup-" +
+                        SimpleDateFormat("yyyyMMdd-HHmmss", Locale.CHINA).format(Date()) + ".boxkey"
+                    val written = withContext(Dispatchers.IO) {
+                        ExportDirectoryManager.writeFileToTree(
+                            context = app,
+                            treeUriString = savedDirUri,
+                            displayName = fileName,
+                            mimeType = ExportDirectoryManager.MIME_BOXKEY,
+                            bytes = envelope.toByteArray(Charsets.UTF_8)
+                        )
+                    }
+                    if (written.isSuccess) {
+                        val info = written.getOrThrow()
+                        _export.value = ExportUi()
+                        _message.value = "备份已导出至 ${info.folderDisplayName} / ${info.displayName}"
+                        refreshExportFolders()
+                        return@launch
+                    }
+                }
                 _export.value = _export.value.copy(busy = false, pendingEnvelope = envelope, dialogOpen = false)
             } catch (e: Exception) {
                 _export.value = _export.value.copy(
@@ -388,6 +427,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _export.value = ExportUi()
                 _message.value = "备份已导出"
+                refreshExportFolders()
             } catch (e: Exception) {
                 _export.value = _export.value.copy(pendingEnvelope = null)
                 _message.value = "写入失败：${e.message}"
@@ -422,14 +462,26 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun onFilePicked(uri: Uri) {
         viewModelScope.launch {
             try {
-                val text = withContext(Dispatchers.IO) {
+                val app = getApplication<Application>()
+                val (name, mime, text) = withContext(Dispatchers.IO) {
+                    val displayName = ExportDirectoryManager.queryDisplayName(app, uri)
+                    val mimeType = ExportDirectoryManager.queryMimeType(app, uri)
                     val bytes = readBoundedBytes(uri, BackupUploader.MAX_UPLOAD_BYTES)
-                        ?: return@withContext null
-                    bytes.toString(Charsets.UTF_8)
+                        ?: return@withContext Triple(displayName, mimeType, null)
+                    Triple(displayName, mimeType, bytes.toString(Charsets.UTF_8))
                 }
                 if (text == null) {
                     _message.value =
                         "备份文件过大（上限 ${BackupUploader.MAX_UPLOAD_BYTES / 1024 / 1024} MB）"
+                    return@launch
+                }
+                val detected = ExportFileRecognition.detectFileKind(name, mime, text.take(4096))
+                if (detected == ExportDirKind.CSV) {
+                    _message.value = "识别到这是 CSV 账号文件，请使用「从 CSV 导入账号」"
+                    return@launch
+                }
+                if (detected != ExportDirKind.BACKUP && !ExportFileRecognition.looksLikeBoxKeyEnvelope(text)) {
+                    _message.value = "未识别为有效的 .boxkey 密盒备份文件"
                     return@launch
                 }
                 _import.value = ImportUi(pickedJson = text)
@@ -541,13 +593,25 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun onCsvFilePicked(uri: Uri) {
         viewModelScope.launch {
             try {
-                val parsed = withContext(Dispatchers.IO) {
-                    val bytes = readBoundedBytes(uri, MAX_CSV_BYTES) ?: return@withContext null
-                    CsvImporter.parse(bytes.toString(Charsets.UTF_8))
+                val app = getApplication<Application>()
+                val (name, mime, rawText) = withContext(Dispatchers.IO) {
+                    val displayName = ExportDirectoryManager.queryDisplayName(app, uri)
+                    val mimeType = ExportDirectoryManager.queryMimeType(app, uri)
+                    val bytes = readBoundedBytes(uri, MAX_CSV_BYTES)
+                        ?: return@withContext Triple(displayName, mimeType, null)
+                    Triple(displayName, mimeType, bytes.toString(Charsets.UTF_8))
                 }
-                if (parsed == null) {
+                if (rawText == null) {
                     _message.value = "CSV 文件过大（上限 10 MB）"
                     return@launch
+                }
+                val detected = ExportFileRecognition.detectFileKind(name, mime, rawText.take(4096))
+                if (detected == ExportDirKind.BACKUP) {
+                    _message.value = "识别到这是 .boxkey 加密备份文件，请使用「导入备份文件」"
+                    return@launch
+                }
+                val parsed = withContext(Dispatchers.IO) {
+                    CsvImporter.parse(rawText)
                 }
                 if (parsed.rows.isEmpty()) {
                     _message.value = "未在 CSV 中识别到可导入的账号条目"
@@ -655,6 +719,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                                 title = row.title,
                                 username = row.username,
                                 password = row.password,
+                                email = row.email,
+                                phone = row.phone,
                                 websiteUrl = row.websiteUrl,
                                 notes = row.notes,
                                 groupId = gid,
@@ -725,6 +791,163 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         TotpGenerator.normalizeSecret(secret).trimEnd('=') + "\u001F" +
             issuer.trim().lowercase() + "\u001F" + account.trim().lowercase()
 
+    // ---- 导出文件夹管理与 .boxkey / .csv 文件识别 ----
+
+    data class ExportFoldersUi(
+        val openKind: ExportDirKind? = null,
+        val backupDirValid: Boolean = false,
+        val csvDirValid: Boolean = false,
+        val backupFileCount: Int = 0,
+        val csvFileCount: Int = 0,
+        val loading: Boolean = false,
+        val files: List<ExportedFolderFile> = emptyList()
+    )
+
+    private val _exportFolders = MutableStateFlow(ExportFoldersUi())
+    val exportFolders: StateFlow<ExportFoldersUi> = _exportFolders.asStateFlow()
+
+    /** 扫描两个导出目录的权限有效性与已识别文件数；若目录面板正开着，同步刷新当前列表。 */
+    fun refreshExportFolders() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val backupUri = container.settings.backupExportDirUri.value
+            val csvUri = container.settings.csvExportDirUri.value
+            val openKind = _exportFolders.value.openKind
+            val snapshot = withContext(Dispatchers.IO) {
+                val backupValid = ExportDirectoryManager.hasValidTreePermission(app, backupUri)
+                val csvValid = ExportDirectoryManager.hasValidTreePermission(app, csvUri)
+                val backupFiles = if (backupValid) {
+                    ExportDirectoryManager.listRecognizedFiles(app, backupUri, ExportDirKind.BACKUP)
+                } else emptyList()
+                val csvFiles = if (csvValid) {
+                    ExportDirectoryManager.listRecognizedFiles(app, csvUri, ExportDirKind.CSV)
+                } else emptyList()
+                val activeList = when (openKind) {
+                    ExportDirKind.BACKUP -> backupFiles
+                    ExportDirKind.CSV -> csvFiles
+                    null -> emptyList()
+                }
+                ExportFoldersUi(
+                    openKind = openKind,
+                    backupDirValid = backupValid,
+                    csvDirValid = csvValid,
+                    backupFileCount = backupFiles.size,
+                    csvFileCount = csvFiles.size,
+                    loading = false,
+                    files = activeList
+                )
+            }
+            _exportFolders.value = snapshot.copy(openKind = _exportFolders.value.openKind)
+        }
+    }
+
+    /** 打开备份或 CSV 导出文件夹面板并现场识别目录中的对应文件。 */
+    fun openExportFolderBrowser(kind: ExportDirKind) {
+        _exportFolders.value = _exportFolders.value.copy(openKind = kind, loading = true)
+        refreshExportFolders()
+    }
+
+    fun closeExportFolderBrowser() {
+        _exportFolders.value = _exportFolders.value.copy(openKind = null, loading = false)
+    }
+
+    /** 选定加密备份或 CSV 导出目录并持久化 SAF 树权限。 */
+    fun onExportDirSelected(kind: ExportDirKind, uri: Uri?) {
+        if (uri == null) return
+        val app = getApplication<Application>()
+        val newUriStr = uri.toString()
+        val oldUri = when (kind) {
+            ExportDirKind.BACKUP -> container.settings.backupExportDirUri.value
+            ExportDirKind.CSV -> container.settings.csvExportDirUri.value
+        }
+        val otherUri = when (kind) {
+            ExportDirKind.BACKUP -> container.settings.csvExportDirUri.value
+            ExportDirKind.CSV -> container.settings.backupExportDirUri.value
+        }
+        if (oldUri != null && oldUri != newUriStr && oldUri != otherUri) {
+            ExportDirectoryManager.releasePersistablePermission(app, oldUri)
+        }
+        when (kind) {
+            ExportDirKind.BACKUP -> container.settings.setBackupExportDirUri(newUriStr)
+            ExportDirKind.CSV -> container.settings.setCsvExportDirUri(newUriStr)
+        }
+        val label = ExportDirectoryManager.formatTreeUri(newUriStr) ?: newUriStr
+        _message.value = when (kind) {
+            ExportDirKind.BACKUP -> "备份导出目录已设为：$label"
+            ExportDirKind.CSV -> "CSV 导出目录已设为：$label"
+        }
+        refreshExportFolders()
+    }
+
+    /** 清除自定义导出目录，恢复为每次导出由系统文件选择器指定位置。 */
+    fun clearExportDir(kind: ExportDirKind) {
+        val app = getApplication<Application>()
+        val oldUri = when (kind) {
+            ExportDirKind.BACKUP -> container.settings.backupExportDirUri.value
+            ExportDirKind.CSV -> container.settings.csvExportDirUri.value
+        }
+        val otherUri = when (kind) {
+            ExportDirKind.BACKUP -> container.settings.csvExportDirUri.value
+            ExportDirKind.CSV -> container.settings.backupExportDirUri.value
+        }
+        when (kind) {
+            ExportDirKind.BACKUP -> container.settings.setBackupExportDirUri(null)
+            ExportDirKind.CSV -> container.settings.setCsvExportDirUri(null)
+        }
+        if (oldUri != null && oldUri != otherUri) {
+            ExportDirectoryManager.releasePersistablePermission(app, oldUri)
+        }
+        _message.value = when (kind) {
+            ExportDirKind.BACKUP -> "已清除备份默认目录，下次导出将手动选择位置"
+            ExportDirKind.CSV -> "已清除 CSV 默认目录，下次导出将手动选择位置"
+        }
+        refreshExportFolders()
+    }
+
+    /** 从目录识别列表直接导入 `.boxkey` 备份或 `.csv` 账号文件。 */
+    fun importFromFolderFile(file: ExportedFolderFile) {
+        closeExportFolderBrowser()
+        when (file.kind) {
+            ExportDirKind.BACKUP -> onFilePicked(file.uri)
+            ExportDirKind.CSV -> onCsvFilePicked(file.uri)
+        }
+    }
+
+    /** 删除导出目录中已识别的单个 `.boxkey` 或 `.csv` 文件并刷新列表。 */
+    fun deleteExportedFile(file: ExportedFolderFile) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                ExportDirectoryManager.deleteFile(app, file.uri)
+            }
+            _message.value = if (ok) "已删除 ${file.displayName}" else "删除失败：文件可能已被移动或无写入权限"
+            refreshExportFolders()
+        }
+    }
+
+    /**
+     * 承接外部文件管理器点开的 `.boxkey` / `.csv` 文件：
+     * 自动识别文件类型并路由至对应的加密恢复或 CSV 导入预检流程。
+     */
+    fun onExternalFileReceived(uri: Uri, hintedKind: ExportDirKind?) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val resolvedKind = hintedKind ?: withContext(Dispatchers.IO) {
+                val name = ExportDirectoryManager.queryDisplayName(app, uri)
+                val mime = ExportDirectoryManager.queryMimeType(app, uri)
+                val preview = runCatching {
+                    readBoundedBytes(uri, 8192)?.toString(Charsets.UTF_8)
+                }.getOrNull()
+                ExportFileRecognition.detectFileKind(name, mime, preview)
+            }
+            when (resolvedKind) {
+                ExportDirKind.BACKUP -> onFilePicked(uri)
+                ExportDirKind.CSV -> onCsvFilePicked(uri)
+                null -> _message.value = "未识别的文件格式，仅支持 .boxkey 备份文件与 .csv 账号表格"
+            }
+        }
+    }
+
     // ---- 自动备份与服务器上传（ADR-008，每 7 天一次） ----
 
     /** 本地自动备份的一份文件（只读快照，恢复/删除按文件名定位）。 */
@@ -758,6 +981,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         refreshAutoBackup()
+        refreshExportFolders()
     }
 
     private fun unlocked() = (container.vaultManager.state.value as? VaultState.Unlocked)?.vault

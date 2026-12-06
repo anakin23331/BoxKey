@@ -159,13 +159,13 @@ internal fun AccountTabContent(
                                     }
                                 },
                                 onOpenAccount = { id -> nav.navigate("account/detail/$id") },
-                                onCopyUsername = { w, value ->
+                                // 同平台多账号行内快抄刻意不刷新 lastUsedAt：
+                                // 保持组内顺序稳定，方便用户按顺序逐个复制多个账号而不会突然跳到第一行打断节奏。
+                                onCopyUsername = { _, value ->
                                     copyToClipboard(app, clipUsernameLabel, value, sensitive = false)
-                                    vm.touchAccount(w.entry.id)
                                 },
                                 onCopyPassword = { w ->
                                     copyToClipboard(app, clipPasswordLabel, w.entry.password)
-                                    vm.touchAccount(w.entry.id)
                                 },
                                 onLongClickAccount = { w -> onLongClick(toActionTarget(w)) }
                             )

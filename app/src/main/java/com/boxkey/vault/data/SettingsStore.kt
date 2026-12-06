@@ -123,6 +123,16 @@ class SettingsStore(context: Context) {
         MutableStateFlow(prefs.getBoolean(KEY_BACKUP_EXCLUDE_IMAGES, false))
     val backupExcludeImages: StateFlow<Boolean> = _backupExcludeImages
 
+    // ---- 导出目录偏好（SAF 持久化树 URI：加密备份 .boxkey 与 CSV 明文各自独立） ----
+
+    private val _backupExportDirUri =
+        MutableStateFlow(prefs.getString(KEY_BACKUP_EXPORT_DIR_URI, null)?.takeIf { it.isNotBlank() })
+    val backupExportDirUri: StateFlow<String?> = _backupExportDirUri
+
+    private val _csvExportDirUri =
+        MutableStateFlow(prefs.getString(KEY_CSV_EXPORT_DIR_URI, null)?.takeIf { it.isNotBlank() })
+    val csvExportDirUri: StateFlow<String?> = _csvExportDirUri
+
     fun setRelockTimeoutSec(sec: Int) {
         prefs.edit().putInt(KEY_RELOCK, sec).apply()
         _relockTimeoutSec.value = sec
@@ -161,6 +171,24 @@ class SettingsStore(context: Context) {
     fun setBackupExcludeImages(exclude: Boolean) {
         prefs.edit().putBoolean(KEY_BACKUP_EXCLUDE_IMAGES, exclude).apply()
         _backupExcludeImages.value = exclude
+    }
+
+    fun setBackupExportDirUri(uri: String?) {
+        val clean = uri?.trim()?.takeIf { it.isNotEmpty() }
+        prefs.edit().apply {
+            if (clean == null) remove(KEY_BACKUP_EXPORT_DIR_URI)
+            else putString(KEY_BACKUP_EXPORT_DIR_URI, clean)
+        }.apply()
+        _backupExportDirUri.value = clean
+    }
+
+    fun setCsvExportDirUri(uri: String?) {
+        val clean = uri?.trim()?.takeIf { it.isNotEmpty() }
+        prefs.edit().apply {
+            if (clean == null) remove(KEY_CSV_EXPORT_DIR_URI)
+            else putString(KEY_CSV_EXPORT_DIR_URI, clean)
+        }.apply()
+        _csvExportDirUri.value = clean
     }
 
     // ---- 自定义受信任浏览器（自动填充把命中的包名当作浏览器进程） ----
@@ -345,6 +373,8 @@ class SettingsStore(context: Context) {
         const val KEY_CUSTOM_BROWSER_PINS = "custom_browser_cert_pins"
         const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_BACKUP_EXCLUDE_IMAGES = "backup_exclude_images"
+        const val KEY_BACKUP_EXPORT_DIR_URI = "backup_export_dir_uri"
+        const val KEY_CSV_EXPORT_DIR_URI = "csv_export_dir_uri"
         const val KEY_PW_GEN_LENGTH = "pw_gen_length"
         const val KEY_PW_GEN_UPPER = "pw_gen_upper"
         const val KEY_PW_GEN_LOWER = "pw_gen_lower"

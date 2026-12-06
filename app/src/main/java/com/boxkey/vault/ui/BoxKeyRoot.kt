@@ -93,8 +93,19 @@ private fun MainNavHost(vault: VaultSession) {
     val nav = rememberNavController()
     val app = LocalContext.current.applicationContext as BoxKeyApp
     val pendingShortcut by app.container.pendingShortcut.collectAsState()
+    val pendingExternalImport by app.container.pendingExternalImport.collectAsState()
     val enterTween = tween<androidx.compose.ui.unit.IntOffset>(260, easing = FastOutSlowInEasing)
     val fadeTween = tween<Float>(220, easing = FastOutSlowInEasing)
+
+    // 外部文件管理器打开 .boxkey / .csv：仅在解锁后的 MainNavHost 内自动跳转设置页承接导入
+    LaunchedEffect(pendingExternalImport) {
+        if (pendingExternalImport != null) {
+            nav.navigate("settings") {
+                popUpTo("home") { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
 
     // 桌面长按快捷方式：只在 Unlocked（MainNavHost 内部）消费，绝不绕过锁屏。
     LaunchedEffect(pendingShortcut) {

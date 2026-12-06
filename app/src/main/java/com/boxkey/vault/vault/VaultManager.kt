@@ -272,6 +272,21 @@ class VaultManager(
         // 生物识别路径没有 KEK：自动备份无法在此刻执行，等用户用主密码解锁时补（设置页会提示已到期）
     }
 
+    /**
+     * 已解锁会话内的生物识别硬件二次验证（用于明文 CSV 导出等高敏感操作）：
+     * 实际调用经过 BiometricPrompt 授权的 [cipher] 解密包裹密文并立刻擦除明文缓冲，
+     * 只有真实通过 Android Keystore 硬件认证才会返回 true。
+     */
+    fun verifyBiometricCipher(cipher: Cipher, ciphertext: ByteArray): Boolean {
+        val plain = try {
+            cipher.doFinal(ciphertext)
+        } catch (_: Exception) {
+            return false
+        }
+        plain.fill(0)
+        return true
+    }
+
     // ---------- 会话 ----------
 
     private fun openSession(newDek: ByteArray): VaultSession {

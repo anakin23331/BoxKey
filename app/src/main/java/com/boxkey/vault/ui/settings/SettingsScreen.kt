@@ -1,7 +1,6 @@
 package com.boxkey.vault.ui.settings
 
 import android.Manifest
-import android.app.DownloadManager
 import android.content.Intent
 import android.os.Build
 import android.view.autofill.AutofillManager
@@ -75,6 +74,9 @@ import com.boxkey.vault.ui.components.PillStyle
 import com.boxkey.vault.ui.theme.BkTheme
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.vault.AutoBackupPolicy
+import com.boxkey.vault.vault.ExportDirKind
+import com.boxkey.vault.vault.ExportDirectoryManager
+import com.boxkey.vault.vault.ExportedFolderFile
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -98,6 +100,9 @@ fun SettingsScreen(nav: NavController) {
     val allowScreenshot by vm.allowScreenshot.collectAsState()
     val clipboardClearSec by vm.clipboardClearSec.collectAsState()
     val backupExcludeImages by vm.backupExcludeImages.collectAsState()
+    val backupExportDirUri by vm.backupExportDirUri.collectAsState()
+    val csvExportDirUri by vm.csvExportDirUri.collectAsState()
+    val exportFolders by vm.exportFolders.collectAsState()
     val biometricBound by vm.biometricBound.collectAsState()
     val trashCount by vm.trashCount.collectAsState()
     val message by vm.message.collectAsState()
@@ -115,6 +120,7 @@ fun SettingsScreen(nav: NavController) {
     var localBackupSheet by remember { mutableStateOf(false) }
     var browserSheet by remember { mutableStateOf(false) }
     var pendingDeleteLocal by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteExported by remember { mutableStateOf<ExportedFolderFile?>(null) }
     var showTileGuide by remember { mutableStateOf(false) }
     var openSourceSheet by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -171,10 +177,22 @@ fun SettingsScreen(nav: NavController) {
                 }.getOrDefault(false)
                 notificationsReady = RelayCopyNotification.hasPermission(app)
                 postNotificationsGranted = hasPostNotificationsPermission(app)
+                vm.refreshExportFolders()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // 外部文件管理器打开 .boxkey / .csv 后跳到设置页时，自动承接并识别导入
+    val pendingExternalImport by app.container.pendingExternalImport.collectAsState()
+    LaunchedEffect(pendingExternalImport) {
+        if (pendingExternalImport != null) {
+            val consumed = app.container.consumePendingExternalImport()
+            if (consumed != null) {
+                vm.onExternalFileReceived(consumed.uri, consumed.kind)
+            }
+        }
     }
 
     LaunchedEffect(
@@ -197,7 +215,11 @@ fun SettingsScreen(nav: NavController) {
         // 在真正发起 SAF 时现取时间戳，避免界面长时间停留后文件名与导出时刻不符。
         val exportName = "boxkey-backup-" +
             SimpleDateFormat("yyyyMMdd-HHmmss", Locale.CHINA).format(Date()) + ".boxkey"
-        activity.launchSafCreate(exportName) { uri ->
+        activity.launchSafCreate(
+            displayName = exportName,
+            mimeType = ExportDirectoryManager.MIME_BOXKEY,
+            initialUri = ExportDirectoryManager.toInitialDocumentUri(backupExportDirUri)
+        ) { uri ->
             vm.writeExportTo(uri)
         }
     }
@@ -211,19 +233,54 @@ fun SettingsScreen(nav: NavController) {
             Toast.makeText(app, app.getString(R.string.settings_msg_no_file_picker), Toast.LENGTH_SHORT).show()
             return
         }
-        activity.launchSafOpen { uri ->
+        activity.launchSafOpen(
+            mimeTypes = arrayOf("*/*"),
+            initialUri = ExportDirectoryManager.toInitialDocumentUri(backupExportDirUri)
+        ) { uri ->
             if (uri != null) vm.onFilePicked(uri)
         }
     }
 
-    /** CSV 走同一个 16-bit 安全的 SAF 启动器，不引入任何 ActivityResult 契约。 */
+    /** CSV 走同一个 16-bit 安全的 SAF 启动器，默认定位到用户已选的 CSV 导出目录。 */
     fun launchOpenCsv() {
         if (activity == null) {
             Toast.makeText(app, app.getString(R.string.settings_msg_no_file_picker), Toast.LENGTH_SHORT).show()
             return
         }
-        activity.launchSafOpen { uri ->
+        activity.launchSafOpen(
+            mimeTypes = arrayOf("text/csv", "text/comma-separated-values", "application/csv", "*/*"),
+            initialUri = ExportDirectoryManager.toInitialDocumentUri(csvExportDirUri)
+        ) { uri ->
             if (uri != null) vm.onCsvFilePicked(uri)
+        }
+    }
+
+    fun launchPickExportDir(kind: ExportDirKind) {
+        if (activity == null) {
+            Toast.makeText(app, app.getString(R.string.settings_msg_no_file_manager), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val currentUri = if (kind == ExportDirKind.BACKUP) backupExportDirUri else csvExportDirUri
+        activity.launchSafOpenTree(ExportDirectoryManager.toInitialDocumentUri(currentUri)) { uri ->
+            vm.onExportDirSelected(kind, uri)
+        }
+    }
+
+    fun shareExportedFile(file: ExportedFolderFile) {
+        val mime = if (file.kind == ExportDirKind.BACKUP) {
+            ExportDirectoryManager.MIME_BOXKEY
+        } else {
+            ExportDirectoryManager.MIME_CSV
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, file.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(intent, file.displayName))
+        }.onFailure {
+            Toast.makeText(app, app.getString(R.string.settings_msg_no_file_manager), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -610,27 +667,72 @@ fun SettingsScreen(nav: NavController) {
                         onClick = { launchOpenCsv() }
                     )
                     BkGroupDivider(startIndent = 62.dp)
+                    val internalStorageLabel = stringResource(R.string.settings_folder_internal_storage)
+                    val backupFolderLabel = remember(backupExportDirUri, exportFolders.backupDirValid, internalStorageLabel) {
+                        if (exportFolders.backupDirValid) {
+                            ExportDirectoryManager.formatTreeUri(backupExportDirUri, internalStorageLabel)
+                        } else null
+                    }
                     SettingRow(
                         icon = Icons.AutoMirrored.Filled.List,
-                        title = stringResource(R.string.settings_open_downloads_title),
-                        subtitle = stringResource(R.string.settings_open_downloads_subtitle),
-                        onClick = {
-                            // 部分精简 ROM 没有下载管理应用，直接 startActivity 会抛 ActivityNotFound。
-                            runCatching {
-                                activity?.startActivity(
-                                    Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                    }
-                                )
-                            }.onFailure {
-                                Toast.makeText(
-                                    app,
-                                    app.getString(R.string.settings_no_download_manager),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    )
+                        title = stringResource(R.string.settings_open_backup_folder_title),
+                        subtitle = if (backupFolderLabel != null) {
+                            stringResource(
+                                R.string.settings_open_backup_folder_subtitle,
+                                backupFolderLabel,
+                                exportFolders.backupFileCount
+                            )
+                        } else {
+                            stringResource(R.string.settings_open_backup_folder_unset)
+                        },
+                        onClick = { vm.openExportFolderBrowser(ExportDirKind.BACKUP) }
+                    ) {
+                        BkPill(
+                            text = if (backupFolderLabel != null) {
+                                stringResource(R.string.settings_folder_count_pill, exportFolders.backupFileCount)
+                            } else {
+                                stringResource(R.string.settings_folder_not_set_pill)
+                            },
+                            style = if (backupFolderLabel != null) PillStyle.BRAND else PillStyle.MUT,
+                            withDot = false
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        ChevronRight()
+                    }
+                    BkGroupDivider(startIndent = 62.dp)
+                    val csvFolderLabel = remember(csvExportDirUri, exportFolders.csvDirValid, internalStorageLabel) {
+                        if (exportFolders.csvDirValid) {
+                            ExportDirectoryManager.formatTreeUri(csvExportDirUri, internalStorageLabel)
+                        } else null
+                    }
+                    SettingRow(
+                        icon = Icons.AutoMirrored.Filled.List,
+                        title = stringResource(R.string.settings_open_csv_folder_title),
+                        subtitle = if (csvFolderLabel != null) {
+                            stringResource(
+                                R.string.settings_open_csv_folder_subtitle,
+                                csvFolderLabel,
+                                exportFolders.csvFileCount
+                            )
+                        } else {
+                            stringResource(R.string.settings_open_csv_folder_unset)
+                        },
+                        iconTint = if (csvFolderLabel != null) c.ok else c.accent,
+                        iconBg = if (csvFolderLabel != null) c.okSoft else c.accentSoft,
+                        onClick = { vm.openExportFolderBrowser(ExportDirKind.CSV) }
+                    ) {
+                        BkPill(
+                            text = if (csvFolderLabel != null) {
+                                stringResource(R.string.settings_folder_count_pill, exportFolders.csvFileCount)
+                            } else {
+                                stringResource(R.string.settings_folder_not_set_pill)
+                            },
+                            style = if (csvFolderLabel != null) PillStyle.OK else PillStyle.MUT,
+                            withDot = false
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        ChevronRight()
+                    }
                     BkGroupDivider(startIndent = 62.dp)
                     // 精简备份：手动导出与自动备份共用同一份偏好，避免两份大图撑爆上传上限
                     SettingRow(
@@ -845,7 +947,51 @@ fun SettingsScreen(nav: NavController) {
     }
 
     if (export.dialogOpen) {
-        ExportBackupDialog(vm = vm)
+        ExportBackupDialog(
+            vm = vm,
+            onPickExportDir = { launchPickExportDir(ExportDirKind.BACKUP) },
+            onClearExportDir = { vm.clearExportDir(ExportDirKind.BACKUP) }
+        )
+    }
+
+    exportFolders.openKind?.let { kind ->
+        val dirUri = if (kind == ExportDirKind.BACKUP) backupExportDirUri else csvExportDirUri
+        val valid = if (kind == ExportDirKind.BACKUP) exportFolders.backupDirValid else exportFolders.csvDirValid
+        ExportFolderBrowserSheet(
+            kind = kind,
+            dirUri = dirUri,
+            permissionValid = valid,
+            loading = exportFolders.loading,
+            files = exportFolders.files,
+            onChooseDir = { launchPickExportDir(kind) },
+            onClearDir = { vm.clearExportDir(kind) },
+            onOpenSystemManager = {
+                val opened = ExportDirectoryManager.openFolderInSystemManager(app, dirUri)
+                if (!opened) {
+                    Toast.makeText(
+                        app,
+                        app.getString(R.string.settings_no_download_manager),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onRefresh = vm::refreshExportFolders,
+            onImportFile = vm::importFromFolderFile,
+            onShareFile = ::shareExportedFile,
+            onDeleteRequest = { file -> pendingDeleteExported = file },
+            onDismiss = vm::closeExportFolderBrowser
+        )
+    }
+
+    pendingDeleteExported?.let { file ->
+        DeleteExportedFileDialog(
+            file = file,
+            onConfirm = { target ->
+                pendingDeleteExported = null
+                vm.deleteExportedFile(target)
+            },
+            onDismiss = { pendingDeleteExported = null }
+        )
     }
 
     ImportBackupDialogs(vm = vm)

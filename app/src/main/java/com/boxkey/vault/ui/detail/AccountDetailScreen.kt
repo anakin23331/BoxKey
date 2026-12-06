@@ -51,6 +51,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +67,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -92,13 +95,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.boxkey.vault.BoxKeyApp
 import com.boxkey.vault.crypto.TotpAlgorithm
 import com.boxkey.vault.crypto.TotpCode
 import com.boxkey.vault.crypto.TotpGenerator
+import com.boxkey.vault.data.AccountPlatformGrouper
 import com.boxkey.vault.data.AccountSibling
 import com.boxkey.vault.data.LinkedTotpMatch
 import com.boxkey.vault.data.LinkedTotpMatchReason
 import com.boxkey.vault.data.db.PasswordHistory
+import com.boxkey.vault.findMainActivity
 import com.boxkey.vault.ui.components.BkAvatar
 import com.boxkey.vault.ui.components.BkCopyButton
 import com.boxkey.vault.ui.components.BkDangerBlock
@@ -118,6 +124,7 @@ import com.boxkey.vault.ui.theme.BkTheme
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.util.PinyinSearch
 import com.boxkey.vault.util.UrlUtils
+import com.boxkey.vault.vault.ExportDirectoryManager
 import com.boxkey.vault.vault.VaultSession
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -131,9 +138,15 @@ import java.util.Locale
 fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController) {
     val vm: AccountDetailViewModel = viewModel(factory = AccountDetailViewModel.factory(vault))
     val ui by vm.ui.collectAsState()
+    val csvExport by vm.csvExport.collectAsState()
+    val csvExportDirUri by vm.csvExportDirUri.collectAsState()
+    val biometricBound by vm.biometricBound.collectAsState()
+    val feedback by vm.feedback.collectAsState()
     val c = BkTheme.colors
 
     val context = LocalContext.current
+    val activity = context.findMainActivity()
+    val app = context.applicationContext as BoxKeyApp
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -141,12 +154,53 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
     var showPw by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showSiblingPicker by remember { mutableStateOf(false) }
+    var showExportMenu by remember { mutableStateOf(false) }
+    var showBatchExportPicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeAccountId) {
         showPw = false
         vm.load(activeAccountId)
     }
     LaunchedEffect(ui.deleted) { if (ui.deleted) nav.popBackStack() }
+
+    // 离开详情页时无条件复位重锁豁免，避免导出流程被打断导致永久免锁
+    DisposableEffect(Unit) {
+        onDispose { app.container.backupOperationActive.value = false }
+    }
+    LaunchedEffect(csvExport.authDialogOpen, csvExport.pendingSafCsv, csvExport.busy, showBatchExportPicker) {
+        app.container.backupOperationActive.value =
+            csvExport.authDialogOpen || csvExport.pendingSafCsv != null || csvExport.busy || showBatchExportPicker
+    }
+    LaunchedEffect(feedback) {
+        feedback?.let {
+            snackbarHostState.showSnackbar(it)
+            vm.clearFeedback()
+        }
+    }
+    LaunchedEffect(csvExport.pendingSafCsv) {
+        val pending = csvExport.pendingSafCsv ?: return@LaunchedEffect
+        if (activity == null) {
+            vm.writePendingSafCsvTo(null)
+            return@LaunchedEffect
+        }
+        activity.launchSafCreate(
+            displayName = pending.first,
+            mimeType = ExportDirectoryManager.MIME_CSV,
+            initialUri = ExportDirectoryManager.toInitialDocumentUri(csvExportDirUri)
+        ) { uri ->
+            vm.writePendingSafCsvTo(uri)
+        }
+    }
+
+    fun launchPickCsvDir() {
+        if (activity == null) {
+            scope.launch { snackbarHostState.showSnackbar("无法获取文件夹选择器") }
+            return
+        }
+        activity.launchSafOpenTree(ExportDirectoryManager.toInitialDocumentUri(csvExportDirUri)) { uri ->
+            vm.onCsvExportDirSelected(uri)
+        }
+    }
 
     // 无浏览器 / 无匹配 Activity 时只温和提示，绝不把异常抛给用户。
     fun openWebsite(url: String) {
@@ -177,6 +231,103 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
                         onClick = { vm.togglePin() }
                     )
                     Spacer(Modifier.width(4.dp))
+                    // CSV 导出：单账号直接触发导出；同平台多账号展开下拉菜单（只导当前 / 批量勾选导出）
+                    if (d != null) {
+                        val hasSiblings = ui.siblings.size >= 2
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = c.surfaceMuted,
+                                modifier = Modifier.tactileClickable(pressedScale = 0.94f, haptic = true) {
+                                    if (hasSiblings) {
+                                        showExportMenu = true
+                                    } else {
+                                        vm.requestCsvExport(listOf(d.entry.id))
+                                    }
+                                }
+                            ) {
+                                Row(
+                                    Modifier.padding(
+                                        start = 11.dp,
+                                        end = if (hasSiblings) 7.dp else 11.dp,
+                                        top = 7.dp,
+                                        bottom = 7.dp
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "导出 CSV",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.textPrimary
+                                    )
+                                    if (hasSiblings) {
+                                        Icon(
+                                            imageVector = Icons.Filled.KeyboardArrowDown,
+                                            contentDescription = "展开导出选项",
+                                            tint = c.textSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showExportMenu,
+                                onDismissRequest = { showExportMenu = false },
+                                containerColor = c.surface
+                            ) {
+                                val currentIdentifier = AccountPlatformGrouper.accountIdentifier(d.entry)
+                                    .ifBlank { d.entry.title }
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = "只导出当前账号",
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = c.textPrimary
+                                            )
+                                            Text(
+                                                text = currentIdentifier,
+                                                fontSize = 11.5.sp,
+                                                color = c.textTertiary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        showExportMenu = false
+                                        vm.requestCsvExport(listOf(d.entry.id))
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = "批量导出同平台账号",
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = c.textPrimary
+                                            )
+                                            Text(
+                                                text = "共 ${ui.siblings.size} 个账号 · 可搜索勾选",
+                                                fontSize = 11.5.sp,
+                                                color = c.textTertiary
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        showExportMenu = false
+                                        vm.refreshCsvExportDirValidity()
+                                        showBatchExportPicker = true
+                                    }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = c.accentSoft,
@@ -453,6 +604,40 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
                 showSiblingPicker = false
             },
             onDismiss = { showSiblingPicker = false }
+        )
+    }
+
+    if (showBatchExportPicker && ui.siblings.size >= 2) {
+        BatchCsvExportPickerSheet(
+            siblings = ui.siblings,
+            csvDirUri = csvExportDirUri,
+            csvDirValid = csvExport.csvDirValid,
+            onPickExportDir = ::launchPickCsvDir,
+            onConfirmSelection = { chosenIds ->
+                showBatchExportPicker = false
+                vm.requestCsvExport(chosenIds)
+            },
+            onDismiss = { showBatchExportPicker = false }
+        )
+    }
+
+    if (csvExport.authDialogOpen && csvExport.targetIds.isNotEmpty()) {
+        CsvExportAuthDialog(
+            ui = csvExport,
+            biometricBound = biometricBound,
+            csvDirUri = csvExportDirUri,
+            onPickExportDir = ::launchPickCsvDir,
+            onClearExportDir = vm::clearCsvExportDir,
+            onVerifyBiometric = {
+                if (activity != null) {
+                    vm.verifyBiometricAndExportCsv(activity)
+                } else {
+                    vm.switchCsvAuthToPassword()
+                }
+            },
+            onSwitchToPassword = vm::switchCsvAuthToPassword,
+            onVerifyPassword = vm::verifyPasswordAndExportCsv,
+            onDismiss = vm::dismissCsvExportDialog
         )
     }
 

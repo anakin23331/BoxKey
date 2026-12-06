@@ -1,8 +1,13 @@
 package com.boxkey.vault.ui.settings
 
 import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +27,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -48,8 +55,12 @@ import com.boxkey.vault.ui.components.BkPill
 import com.boxkey.vault.ui.components.BkSectionLabel
 import com.boxkey.vault.ui.components.PillStyle
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.vault.BackupManager
 import com.boxkey.vault.vault.CsvFormat
+import com.boxkey.vault.vault.ExportDirKind
+import com.boxkey.vault.vault.ExportDirectoryManager
+import com.boxkey.vault.vault.ExportedFolderFile
 
 /*
  * 设置页的全部模态面板与确认弹窗。
@@ -746,20 +757,419 @@ internal fun ChangeMasterPasswordDialog(vm: SettingsViewModel, onDismiss: () -> 
     )
 }
 
-/** 导出确认：主密码验证通过后才生成信封并拉起 SAF。 */
+/** 导出确认：支持现场选择/更改备份导出目录；主密码验证通过后直接写入所选目录或拉起 SAF。 */
 @Composable
-internal fun ExportBackupDialog(vm: SettingsViewModel) {
+internal fun ExportBackupDialog(
+    vm: SettingsViewModel,
+    onPickExportDir: () -> Unit,
+    onClearExportDir: () -> Unit
+) {
     val ui by vm.export.collectAsState()
-    PasswordPromptDialog(
-        title = stringResource(R.string.settings_export_title),
-        message = stringResource(R.string.settings_export_message),
-        label = stringResource(R.string.settings_master_password),
-        confirmText = stringResource(R.string.settings_export_confirm),
-        busy = ui.busy,
-        onConfirm = vm::startExport,
-        onDismiss = vm::dismissExportDialog,
-        error = ui.error,
-        busyText = stringResource(R.string.settings_export_busy)
+    val backupDirUri by vm.backupExportDirUri.collectAsState()
+    val foldersUi by vm.exportFolders.collectAsState()
+    val c = BkTheme.colors
+    val fieldColors = settingsFieldColors()
+    val internalLabel = stringResource(R.string.settings_folder_internal_storage)
+    val dirLabel = remember(backupDirUri, foldersUi.backupDirValid, internalLabel) {
+        if (foldersUi.backupDirValid) {
+            ExportDirectoryManager.formatTreeUri(backupDirUri, internalLabel)
+        } else null
+    }
+    var pw by remember { mutableStateOf("") }
+    var revealed by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = vm::dismissExportDialog,
+        containerColor = c.surface,
+        title = {
+            Text(
+                stringResource(R.string.settings_export_title),
+                fontWeight = FontWeight.SemiBold,
+                color = c.textPrimary
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    stringResource(R.string.settings_export_message),
+                    fontSize = 13.sp,
+                    color = c.textSecondary
+                )
+                // 导出目录选择卡片：可在导出前随时指定或切换加密备份保存文件夹
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(c.surfaceMuted)
+                        .border(0.5.dp, c.border, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.settings_export_dir_label),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (dirLabel != null) {
+                            Text(
+                                stringResource(R.string.settings_folder_clear_dir),
+                                fontSize = 11.5.sp,
+                                color = c.textTertiary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .tactileClickable(pressedScale = 0.94f, onClick = onClearExportDir)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(c.accentSoft)
+                                .tactileClickable(pressedScale = 0.94f, haptic = true, onClick = onPickExportDir)
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (dirLabel != null) R.string.settings_folder_change_dir
+                                    else R.string.settings_folder_choose_dir
+                                ),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.accent
+                            )
+                        }
+                    }
+                    Text(
+                        text = dirLabel ?: stringResource(R.string.settings_export_dir_unset_hint),
+                        fontSize = 12.sp,
+                        color = if (dirLabel != null) c.textPrimary else c.textTertiary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                SecretField(
+                    value = pw,
+                    onValueChange = { pw = it },
+                    label = stringResource(R.string.settings_master_password),
+                    colors = fieldColors,
+                    revealed = revealed,
+                    onToggleReveal = { revealed = !revealed },
+                    isError = ui.error != null,
+                    supportingText = ui.error?.let { err -> ({ Text(err) }) }
+                )
+                if (ui.busy) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.settings_export_busy),
+                            fontSize = 12.5.sp,
+                            color = c.textSecondary
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.startExport(pw) }, enabled = pw.isNotEmpty() && !ui.busy) {
+                Text(
+                    stringResource(R.string.settings_export_confirm),
+                    color = c.accent,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = vm::dismissExportDialog, enabled = !ui.busy) {
+                Text(stringResource(R.string.common_cancel), color = c.textSecondary)
+            }
+        }
+    )
+}
+
+/**
+ * 导出文件夹浏览与文件识别面板（分别用于 `.boxkey` 加密备份目录与 `.csv` 账号目录）：
+ * - 顶部支持更换目录、打开系统文件管理器、刷新扫描与清除默认目录；
+ * - 列表仅展示经 [ExportFileRecognition] 识别的对应 `.boxkey` / `.csv` 文件，支持一键导入 / 分享 / 删除。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun ExportFolderBrowserSheet(
+    kind: ExportDirKind,
+    dirUri: String?,
+    permissionValid: Boolean,
+    loading: Boolean,
+    files: List<ExportedFolderFile>,
+    onChooseDir: () -> Unit,
+    onClearDir: () -> Unit,
+    onOpenSystemManager: () -> Unit,
+    onRefresh: () -> Unit,
+    onImportFile: (ExportedFolderFile) -> Unit,
+    onShareFile: (ExportedFolderFile) -> Unit,
+    onDeleteRequest: (ExportedFolderFile) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = BkTheme.colors
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val internalLabel = stringResource(R.string.settings_folder_internal_storage)
+    val folderPath = remember(dirUri, internalLabel) {
+        ExportDirectoryManager.formatTreeUri(dirUri, internalLabel)
+    }
+    val title = stringResource(
+        if (kind == ExportDirKind.BACKUP) R.string.settings_folder_backup_sheet_title
+        else R.string.settings_folder_csv_sheet_title
+    )
+    val subtitle = when {
+        folderPath == null -> stringResource(R.string.settings_folder_sheet_unset_desc)
+        !permissionValid -> stringResource(R.string.settings_folder_perm_expired)
+        else -> stringResource(R.string.settings_folder_sheet_path_desc, folderPath)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = c.surface
+    ) {
+        SheetBody(title = title, subtitle = subtitle, scrollable = true) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                FolderActionChip(
+                    text = stringResource(
+                        if (folderPath != null && permissionValid) R.string.settings_folder_change_dir
+                        else R.string.settings_folder_choose_dir
+                    ),
+                    primary = true,
+                    onClick = onChooseDir
+                )
+                FolderActionChip(
+                    text = stringResource(R.string.settings_folder_open_system),
+                    primary = false,
+                    onClick = onOpenSystemManager
+                )
+                if (folderPath != null && permissionValid) {
+                    FolderActionChip(
+                        text = stringResource(R.string.settings_folder_refresh),
+                        primary = false,
+                        onClick = onRefresh
+                    )
+                    FolderActionChip(
+                        text = stringResource(R.string.settings_folder_clear_dir),
+                        primary = false,
+                        onClick = onClearDir
+                    )
+                }
+            }
+
+            when {
+                loading -> {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 20.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.common_loading),
+                            fontSize = 13.sp,
+                            color = c.textSecondary
+                        )
+                    }
+                }
+
+                folderPath == null || !permissionValid -> {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(c.surfaceMuted)
+                            .border(0.5.dp, c.border, RoundedCornerShape(14.dp))
+                            .padding(14.dp)
+                    ) {
+                        Text(
+                            text = if (folderPath == null) {
+                                stringResource(R.string.settings_folder_sheet_unset_desc)
+                            } else {
+                                stringResource(R.string.settings_folder_perm_expired)
+                            },
+                            fontSize = 12.5.sp,
+                            color = if (folderPath == null) c.textSecondary else c.warn,
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
+
+                files.isEmpty() -> {
+                    Text(
+                        text = stringResource(
+                            if (kind == ExportDirKind.BACKUP) R.string.settings_folder_empty_backup
+                            else R.string.settings_folder_empty_csv
+                        ),
+                        fontSize = 13.sp,
+                        color = c.textTertiary,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                }
+
+                else -> {
+                    BkGroupCard {
+                        files.forEachIndexed { index, file ->
+                            if (index > 0) BkGroupDivider(startIndent = 14.dp)
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    BkPill(
+                                        text = if (file.kind == ExportDirKind.BACKUP) ".boxkey" else ".csv",
+                                        style = if (file.kind == ExportDirKind.BACKUP) PillStyle.BRAND else PillStyle.OK,
+                                        withDot = false
+                                    )
+                                    Text(
+                                        text = file.displayName,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = c.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "${fmtTime(context, file.lastModified)} · ${formatSize(file.sizeBytes)}",
+                                        fontSize = 12.sp,
+                                        color = c.textSecondary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.settings_folder_import_action),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.accent,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .tactileClickable(pressedScale = 0.92f, haptic = true) {
+                                                onImportFile(file)
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.settings_folder_share_action),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = c.textSecondary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .tactileClickable(pressedScale = 0.92f) {
+                                                onShareFile(file)
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.common_delete),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = c.danger,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .tactileClickable(pressedScale = 0.92f) {
+                                                onDeleteRequest(file)
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderActionChip(
+    text: String,
+    primary: Boolean,
+    onClick: () -> Unit
+) {
+    val c = BkTheme.colors
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (primary) c.accentSoft else c.surfaceMuted)
+            .border(
+                width = 0.5.dp,
+                color = if (primary) c.accent.copy(alpha = 0.3f) else c.border,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .tactileClickable(pressedScale = 0.94f, haptic = true, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = text,
+            fontSize = 12.5.sp,
+            fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (primary) c.accent else c.textPrimary
+        )
+    }
+}
+
+/** 删除导出文件夹中某个 `.boxkey` / `.csv` 文件的二次确认弹窗。 */
+@Composable
+internal fun DeleteExportedFileDialog(
+    file: ExportedFolderFile,
+    onConfirm: (ExportedFolderFile) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = BkTheme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.surface,
+        title = {
+            Text(
+                stringResource(R.string.settings_folder_delete_title),
+                fontWeight = FontWeight.SemiBold,
+                color = c.textPrimary
+            )
+        },
+        text = {
+            Text(
+                stringResource(R.string.settings_folder_delete_message, file.displayName),
+                fontSize = 13.sp,
+                color = c.textSecondary
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(file) }) {
+                Text(
+                    stringResource(R.string.common_delete),
+                    color = c.danger,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.common_cancel), color = c.textSecondary)
+            }
+        }
     )
 }
 

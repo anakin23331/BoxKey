@@ -3,6 +3,7 @@ package com.boxkey.vault.di
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.os.SystemClock
 import com.boxkey.vault.autofill.PendingSaveStore
 import com.boxkey.vault.crypto.VaultCrypto
@@ -14,6 +15,7 @@ import com.boxkey.vault.util.ImageExporter
 import com.boxkey.vault.vault.AutoBackupCoordinator
 import com.boxkey.vault.vault.BackupManager
 import com.boxkey.vault.vault.BackupUploader
+import com.boxkey.vault.vault.ExportDirKind
 import com.boxkey.vault.vault.VaultManager
 import com.boxkey.vault.vault.VaultState
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +68,17 @@ class AppContainer(context: Context) {
      * 取值使用 [ShortcutTarget] 中的常量。
      */
     val pendingShortcut = MutableStateFlow<String?>(null)
+
+    /** 外部文件管理器打开 `.boxkey` / `.csv` 时的待消费文件（必须等金库解锁后再由设置页消费）。 */
+    data class PendingExternalImport(val uri: Uri, val kind: ExportDirKind?)
+
+    val pendingExternalImport = MutableStateFlow<PendingExternalImport?>(null)
+
+    fun consumePendingExternalImport(): PendingExternalImport? {
+        val current = pendingExternalImport.value ?: return null
+        pendingExternalImport.value = null
+        return current
+    }
 
     /**
      * 外部系统界面（相册选图、相机权限、SAF 文件选择）的引用计数式重锁豁免：

@@ -25,6 +25,8 @@ import com.boxkey.vault.di.AppContainer
 import com.boxkey.vault.ui.BoxKeyRoot
 import com.boxkey.vault.ui.theme.BoxKeyTheme
 import com.boxkey.vault.util.LocaleHelper
+import com.boxkey.vault.vault.ExportDirectoryManager
+import com.boxkey.vault.vault.ExportFileRecognition
 
 class MainActivity : FragmentActivity() {
 
@@ -47,6 +49,7 @@ class MainActivity : FragmentActivity() {
      * 故由 MainActivity 统一自控 requestCode 并接管重锁豁免。
      */
     private var safCallback: ((Uri?) -> Unit)? = null
+    private var safTreeCallback: ((Uri?) -> Unit)? = null
     private var imagePickCallback: ((List<Uri>) -> Unit)? = null
     private var imagePickMaxItems: Int = 1
     private var permissionCallback: ((Boolean) -> Unit)? = null
@@ -58,7 +61,9 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun releaseExternalExemptionIfIdle() {
-        if (safCallback == null && imagePickCallback == null && permissionCallback == null) {
+        if (safCallback == null && safTreeCallback == null &&
+            imagePickCallback == null && permissionCallback == null
+        ) {
             releaseExternalExemption()
         }
     }
@@ -70,14 +75,19 @@ class MainActivity : FragmentActivity() {
         externalExemptionHeld = true
     }
 
-    fun launchSafCreate(displayName: String, onResult: (Uri?) -> Unit) {
-        val intent = ActivityResultContracts.CreateDocument("application/octet-stream")
+    fun launchSafCreate(
+        displayName: String,
+        mimeType: String = ExportDirectoryManager.MIME_BOXKEY,
+        initialUri: Uri? = null,
+        onResult: (Uri?) -> Unit
+    ) {
+        val intent = ActivityResultContracts.CreateDocument(mimeType)
             .createIntent(this, displayName)
         try {
-            val downloads = DocumentsContract.buildDocumentUri(
+            val targetInitial = initialUri ?: DocumentsContract.buildDocumentUri(
                 "com.android.externalstorage.documents", "primary:Download"
             )
-            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, downloads)
+            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, targetInitial)
         } catch (_: Exception) {
         }
         safCallback = onResult
@@ -93,8 +103,15 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    fun launchSafOpen(onResult: (Uri?) -> Unit) {
-        val intent = ActivityResultContracts.OpenDocument().createIntent(this, arrayOf("*/*"))
+    fun launchSafOpen(
+        mimeTypes: Array<String> = arrayOf("*/*"),
+        initialUri: Uri? = null,
+        onResult: (Uri?) -> Unit
+    ) {
+        val intent = ActivityResultContracts.OpenDocument().createIntent(this, mimeTypes)
+        if (initialUri != null) {
+            runCatching { intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri) }
+        }
         safCallback = onResult
         holdExternalExemption()
         try {
@@ -104,6 +121,35 @@ class MainActivity : FragmentActivity() {
             safCallback = null
             releaseExternalExemptionIfIdle()
             android.widget.Toast.makeText(this, "无法打开文件选择器", android.widget.Toast.LENGTH_SHORT).show()
+            onResult(null)
+        }
+    }
+
+    /**
+     * 打开系统目录选择器（SAF `ACTION_OPEN_DOCUMENT_TREE`）：
+     * 选定后自动持久化读写权限，供加密备份与 CSV 导出直接写入和扫描识别文件。
+     */
+    fun launchSafOpenTree(initialUri: Uri? = null, onResult: (Uri?) -> Unit) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+            )
+            if (initialUri != null) {
+                runCatching { putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri) }
+            }
+        }
+        safTreeCallback = onResult
+        holdExternalExemption()
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_OPEN_TREE)
+        } catch (_: Exception) {
+            safTreeCallback = null
+            releaseExternalExemptionIfIdle()
+            android.widget.Toast.makeText(this, "无法打开文件夹选择器", android.widget.Toast.LENGTH_SHORT).show()
             onResult(null)
         }
     }
@@ -192,6 +238,17 @@ class MainActivity : FragmentActivity() {
                 cb?.invoke(if (resultCode == RESULT_OK) data?.data else null)
             }
 
+            REQ_OPEN_TREE -> {
+                val cb = safTreeCallback
+                safTreeCallback = null
+                releaseExternalExemptionIfIdle()
+                val uri = if (resultCode == RESULT_OK) data?.data else null
+                if (uri != null) {
+                    ExportDirectoryManager.takePersistablePermission(this, uri)
+                }
+                cb?.invoke(uri)
+            }
+
             REQ_PICK_IMAGES -> {
                 val cb = imagePickCallback
                 val max = imagePickMaxItems
@@ -252,6 +309,22 @@ class MainActivity : FragmentActivity() {
         intent.action = null
     }
 
+    /**
+     * 外部文件管理器点开 `.boxkey` 或 `.csv` 文件时的入口：
+     * 写入容器后清空 Intent，真正解析与导入必须等金库解锁后在设置页完成，绝不绕过锁屏。
+     */
+    private fun dispatchFileOpenIntent(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        val name = ExportDirectoryManager.queryDisplayName(this, uri)
+        val mime = intent.type ?: ExportDirectoryManager.queryMimeType(this, uri)
+        val kind = ExportFileRecognition.detectFileKind(name, mime)
+        (application as BoxKeyApp).container.pendingExternalImport.value =
+            AppContainer.PendingExternalImport(uri = uri, kind = kind)
+        intent.action = null
+        intent.data = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -262,8 +335,11 @@ class MainActivity : FragmentActivity() {
         // 避免恶意覆盖层诱导用户点到转账/导出等敏感操作。
         window.decorView.filterTouchesWhenObscured = true
         val app = application as BoxKeyApp
-        // 仅冷启动分发给快捷方式；配置变更重建（savedInstanceState != null）不重复触发。
-        if (savedInstanceState == null) dispatchShortcutIntent(intent)
+        // 仅冷启动分发给快捷方式与外部文件打开；配置变更重建（savedInstanceState != null）不重复触发。
+        if (savedInstanceState == null) {
+            dispatchShortcutIntent(intent)
+            dispatchFileOpenIntent(intent)
+        }
         setContent {
             val themeMode by app.container.settings.themeMode.collectAsState()
             val allowScreenshot by app.container.settings.allowScreenshot.collectAsState()
@@ -290,11 +366,12 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** `launchMode="singleTop"`：应用已在前台时点快捷方式走这里，而不是新建实例。 */
+    /** `launchMode="singleTop"`：应用已在前台时点快捷方式或外部文件走这里，而不是新建实例。 */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         dispatchShortcutIntent(intent)
+        dispatchFileOpenIntent(intent)
     }
 
     /**
@@ -329,6 +406,7 @@ class MainActivity : FragmentActivity() {
         private const val REQ_OPEN = 0x6102
         private const val REQ_PICK_IMAGES = 0x6103
         private const val REQ_PERMISSION = 0x6104
+        private const val REQ_OPEN_TREE = 0x6105
 
         // 与 res/xml/shortcuts.xml 中的 action 一一对应。
         private const val ACTION_SHORTCUT_SCAN_TOTP = "com.boxkey.vault.SHORTCUT_SCAN_TOTP"

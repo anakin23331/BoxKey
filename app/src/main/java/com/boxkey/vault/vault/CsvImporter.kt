@@ -18,7 +18,9 @@ data class CsvAccountRow(
     val notes: String?,
     val folder: String?,
     val totpRaw: String?,
-    val pinned: Boolean
+    val pinned: Boolean,
+    val email: String? = null,
+    val phone: String? = null
 )
 
 /**
@@ -205,6 +207,11 @@ object CsvImporter {
         val passwordIdx = indexOf(header, "password")
         // Chrome 新版写 note，旧版/兼容导出可能写 notes。
         val notesIdx = indexOf(header, "note", "notes")
+        // 兼容 BoxKey 自身导出的扩展列（标准 Chrome CSV 无这些列时 indexOf 返回 -1，结果完全不变）。
+        val folderIdx = indexOf(header, "folder", "group", "category", "分组")
+        val totpIdx = indexOf(header, "totp", "login_totp", "otp", "2fa")
+        val emailIdx = indexOf(header, "email", "邮箱")
+        val phoneIdx = indexOf(header, "phone", "mobile", "手机", "手机号")
 
         var skippedEmpty = 0
         val out = ArrayList<CsvAccountRow>(dataRows.size)
@@ -216,9 +223,11 @@ object CsvImporter {
                 usernameRaw = cell(dataRow, usernameIdx),
                 passwordRaw = cell(dataRow, passwordIdx),
                 notesRaw = cell(dataRow, notesIdx),
-                folderRaw = "",
-                totpRaw = "",
-                pinned = false
+                folderRaw = cell(dataRow, folderIdx),
+                totpRaw = cell(dataRow, totpIdx),
+                pinned = false,
+                emailRaw = cell(dataRow, emailIdx),
+                phoneRaw = cell(dataRow, phoneIdx)
             )
             if (row == null) skippedEmpty++ else out.add(row)
         }
@@ -236,6 +245,8 @@ object CsvImporter {
         val notesIdx = indexOf(header, "notes", "note", "remark", "comment", "备注", "说明")
         val folderIdx = indexOf(header, "folder", "group", "category", "分组", "分类")
         val totpIdx = indexOf(header, "totp", "login_totp", "otp", "2fa")
+        val emailIdx = indexOf(header, "email", "邮箱").takeIf { it != usernameIdx } ?: -1
+        val phoneIdx = indexOf(header, "phone", "mobile", "手机", "手机号")
 
         var skippedEmpty = 0
         val out = ArrayList<CsvAccountRow>(dataRows.size)
@@ -249,7 +260,9 @@ object CsvImporter {
                 notesRaw = cell(dataRow, notesIdx),
                 folderRaw = cell(dataRow, folderIdx),
                 totpRaw = cell(dataRow, totpIdx),
-                pinned = false
+                pinned = false,
+                emailRaw = cell(dataRow, emailIdx),
+                phoneRaw = cell(dataRow, phoneIdx)
             )
             if (row == null) skippedEmpty++ else out.add(row)
         }
@@ -270,7 +283,9 @@ object CsvImporter {
         notesRaw: String,
         folderRaw: String,
         totpRaw: String,
-        pinned: Boolean
+        pinned: Boolean,
+        emailRaw: String = "",
+        phoneRaw: String = ""
     ): CsvAccountRow? {
         val title = titleRaw.trim()
         val websiteUrl = urlRaw.trim().takeIf { it.isNotEmpty() }
@@ -293,7 +308,9 @@ object CsvImporter {
             notes = sanitizeImportedNotes(notesRaw),
             folder = folderRaw.trim().takeIf { it.isNotEmpty() },
             totpRaw = totpRaw.trim().takeIf { it.isNotEmpty() },
-            pinned = pinned
+            pinned = pinned,
+            email = emailRaw.trim().takeIf { it.isNotEmpty() },
+            phone = phoneRaw.trim().takeIf { it.isNotEmpty() }
         )
     }
 

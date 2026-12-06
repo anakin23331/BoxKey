@@ -1,11 +1,18 @@
 package com.boxkey.vault.ui.detail
 
 import android.app.Application
+import android.net.Uri
+import android.os.SystemClock
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.boxkey.vault.BoxKeyApp
 import com.boxkey.vault.ai.AiProtocol
 import com.boxkey.vault.ai.AiSnippetGenerator
 import com.boxkey.vault.ai.ConnectivityTester
@@ -22,14 +29,25 @@ import com.boxkey.vault.data.db.AccountFull
 import com.boxkey.vault.data.db.AiConfigFull
 import com.boxkey.vault.data.db.GroupScope
 import com.boxkey.vault.ui.copyToClipboard
+import com.boxkey.vault.vault.CsvExportAccount
+import com.boxkey.vault.vault.CsvExporter
+import com.boxkey.vault.vault.ExportDirectoryManager
 import com.boxkey.vault.vault.VaultSession
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class AccountDetailViewModel(
     private val app: Application,
@@ -50,6 +68,36 @@ class AccountDetailViewModel(
 
     private val _ui = MutableStateFlow(Ui())
     val ui = _ui.asStateFlow()
+
+    private val container = (app as BoxKeyApp).container
+
+    /** CSV 导出目录 URI（与设置页共享同一份持久化配置）。 */
+    val csvExportDirUri: StateFlow<String?> = container.settings.csvExportDirUri
+
+    /** 本机是否已绑定可用的强生物识别，决定导出 CSV 时是否展示生物识别验证入口。 */
+    val biometricBound: StateFlow<Boolean> = container.vaultManager.biometricBound
+
+    /** 详情页单号 / 同平台批量 CSV 导出的验证与落盘状态机。 */
+    data class CsvExportUi(
+        val targetIds: List<Long> = emptyList(),
+        val platformTitle: String = "",
+        val authDialogOpen: Boolean = false,
+        val passwordMode: Boolean = false,
+        val csvDirValid: Boolean = false,
+        val busy: Boolean = false,
+        val error: String? = null,
+        /** 未设置默认 CSV 目录时，验证通过后交由 SAF CreateDocument 写入的 (文件名, CSV 文本)。 */
+        val pendingSafCsv: Pair<String, String>? = null
+    )
+
+    private val _csvExport = MutableStateFlow(CsvExportUi())
+    val csvExport: StateFlow<CsvExportUi> = _csvExport.asStateFlow()
+
+    private val _feedback = MutableStateFlow<String?>(null)
+    val feedback: StateFlow<String?> = _feedback.asStateFlow()
+
+    private var passwordFailures = 0
+    private var passwordNextAttemptAt = 0L
 
     private var currentId: Long = -1
     private var loadJob: Job? = null
@@ -126,6 +174,276 @@ class AccountDetailViewModel(
         viewModelScope.launch {
             accounts.delete(currentId)
             _ui.update { it.copy(deleted = true) }
+        }
+    }
+
+    // ---- 账号详情页明文 CSV 导出（单号直出 / 同平台多号批量勾选 + 生物识别或主密码验证） ----
+
+    fun clearFeedback() {
+        _feedback.value = null
+    }
+
+    /** 检查当前保存的 CSV 导出目录权限是否仍有效。 */
+    fun refreshCsvExportDirValidity() {
+        val dirUri = container.settings.csvExportDirUri.value
+        viewModelScope.launch {
+            val valid = withContext(Dispatchers.IO) {
+                ExportDirectoryManager.hasValidTreePermission(app, dirUri)
+            }
+            _csvExport.update { it.copy(csvDirValid = valid) }
+        }
+    }
+
+    /** 导出流程内直接选择或更换 CSV 导出目录。 */
+    fun onCsvExportDirSelected(uri: Uri?) {
+        if (uri == null) return
+        val newUriStr = uri.toString()
+        val oldUri = container.settings.csvExportDirUri.value
+        val backupUri = container.settings.backupExportDirUri.value
+        if (oldUri != null && oldUri != newUriStr && oldUri != backupUri) {
+            ExportDirectoryManager.releasePersistablePermission(app, oldUri)
+        }
+        container.settings.setCsvExportDirUri(newUriStr)
+        val label = ExportDirectoryManager.formatTreeUri(newUriStr) ?: newUriStr
+        _feedback.value = "CSV 导出目录已设为：$label"
+        refreshCsvExportDirValidity()
+    }
+
+    /** 清除默认 CSV 目录，回退为每次导出手动选位置。 */
+    fun clearCsvExportDir() {
+        val oldUri = container.settings.csvExportDirUri.value
+        val backupUri = container.settings.backupExportDirUri.value
+        container.settings.setCsvExportDirUri(null)
+        if (oldUri != null && oldUri != backupUri) {
+            ExportDirectoryManager.releasePersistablePermission(app, oldUri)
+        }
+        _csvExport.update { it.copy(csvDirValid = false) }
+        _feedback.value = "已清除 CSV 默认目录，下次导出将手动选择位置"
+    }
+
+    /** 发起单账号或批量同平台账号的 CSV 导出鉴权确认。 */
+    fun requestCsvExport(targetIds: List<Long>) {
+        val cleanIds = targetIds.distinct()
+        if (cleanIds.isEmpty()) return
+        val title = _ui.value.data?.entry?.title.orEmpty().ifBlank { "account" }
+        val preferPassword = !container.vaultManager.biometricBound.value
+        _csvExport.value = CsvExportUi(
+            targetIds = cleanIds,
+            platformTitle = title,
+            authDialogOpen = true,
+            passwordMode = preferPassword
+        )
+        refreshCsvExportDirValidity()
+    }
+
+    fun switchCsvAuthToPassword() {
+        _csvExport.update { it.copy(passwordMode = true, error = null) }
+    }
+
+    fun dismissCsvExportDialog() {
+        if (!_csvExport.value.busy) {
+            _csvExport.value = CsvExportUi(csvDirValid = _csvExport.value.csvDirValid)
+        }
+    }
+
+    /** 生物识别硬件鉴权导出 CSV：必须通过真实 Keystore Cipher 解密校验，点击取消按钮可切回主密码。 */
+    fun verifyBiometricAndExportCsv(activity: FragmentActivity) {
+        if (_csvExport.value.busy || _csvExport.value.targetIds.isEmpty()) return
+        val material = container.vaultManager.prepareBiometricUnlock()
+        if (material == null) {
+            _csvExport.update {
+                it.copy(passwordMode = true, error = "生物识别密钥暂不可用，请输入主密码验证")
+            }
+            return
+        }
+        container.beginRelockExemption()
+        try {
+            val prompt = BiometricPrompt(
+                activity,
+                ContextCompat.getMainExecutor(activity),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        val cipher = result.cryptoObject?.cipher
+                        if (cipher == null) {
+                            container.endRelockExemption()
+                            _csvExport.update { it.copy(error = "生物识别验证失败，请重试或改用主密码") }
+                            return
+                        }
+                        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            try {
+                                val verified = withContext(Dispatchers.Default) {
+                                    container.vaultManager.verifyBiometricCipher(cipher, material.ciphertext)
+                                }
+                                if (verified) {
+                                    performCsvExportAfterAuth()
+                                } else {
+                                    _csvExport.update {
+                                        it.copy(passwordMode = true, error = "生物识别校验未通过，请输入主密码")
+                                    }
+                                }
+                            } finally {
+                                container.endRelockExemption()
+                            }
+                        }
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        container.endRelockExemption()
+                        when (errorCode) {
+                            BiometricPrompt.ERROR_NEGATIVE_BUTTON -> {
+                                _csvExport.update { it.copy(passwordMode = true, error = null) }
+                            }
+                            BiometricPrompt.ERROR_USER_CANCELED,
+                            BiometricPrompt.ERROR_CANCELED -> {
+                                // 用户主动取消时不显示错误
+                            }
+                            else -> {
+                                _csvExport.update { it.copy(error = errString.toString()) }
+                            }
+                        }
+                    }
+                }
+            )
+            val info = BiometricPrompt.PromptInfo.Builder()
+                .setTitle("验证身份以导出 CSV")
+                .setSubtitle("CSV 包含明文密码，请验证本机生物识别")
+                .setNegativeButtonText("改用主密码")
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .build()
+            prompt.authenticate(info, BiometricPrompt.CryptoObject(material.cipher))
+        } catch (_: Exception) {
+            container.endRelockExemption()
+            _csvExport.update { it.copy(passwordMode = true, error = "无法启动生物识别，请输入主密码验证") }
+        }
+    }
+
+    /** 主密码鉴权导出 CSV（带渐进防爆破冷却）。 */
+    fun verifyPasswordAndExportCsv(password: String) {
+        if (_csvExport.value.busy || _csvExport.value.targetIds.isEmpty()) return
+        val leftMs = passwordNextAttemptAt - SystemClock.elapsedRealtime()
+        if (leftMs > 0L) {
+            val leftSec = ((leftMs + 999L) / 1000L).coerceAtLeast(1L)
+            _csvExport.update { it.copy(error = "密码错误次数过多，请 ${leftSec}s 后再试") }
+            return
+        }
+        viewModelScope.launch {
+            _csvExport.update { it.copy(busy = true, error = null) }
+            val ok = withContext(Dispatchers.IO) {
+                container.vaultManager.verifyPassword(password)
+            }
+            if (!ok) {
+                passwordFailures++
+                val penaltyMs = when {
+                    passwordFailures <= 2 -> 0L
+                    passwordFailures == 3 -> 5_000L
+                    passwordFailures == 4 -> 15_000L
+                    else -> 60_000L
+                }
+                if (penaltyMs > 0L) {
+                    passwordNextAttemptAt = SystemClock.elapsedRealtime() + penaltyMs
+                }
+                _csvExport.update { it.copy(busy = false, error = "主密码错误") }
+                return@launch
+            }
+            passwordFailures = 0
+            passwordNextAttemptAt = 0L
+            performCsvExportAfterAuth()
+        }
+    }
+
+    /** 身份验证通过后生成 CSV；已配有效 CSV 目录则直接写入，否则拉起 SAF 创建文档。 */
+    private suspend fun performCsvExportAfterAuth() {
+        val state = _csvExport.value
+        val targetIds = state.targetIds
+        if (targetIds.isEmpty()) {
+            _csvExport.update { it.copy(busy = false, authDialogOpen = false) }
+            return
+        }
+        _csvExport.update { it.copy(busy = true, error = null) }
+        try {
+            val (fileName, csvText, count) = withContext(Dispatchers.IO) {
+                val allAccounts = accounts.observeAll("", null).first()
+                    .associate { it.entry.id to it.entry }
+                val groupMap = groups.observeByScope(GroupScope.ACCOUNT).first()
+                    .associate { it.id to it.name }
+                val allTotps = totps.observeAll("", GroupFilter.ALL).first()
+
+                val exportItems = targetIds.mapNotNull { id ->
+                    val entry = allAccounts[id] ?: return@mapNotNull null
+                    val matchedTotp = AccountTotpMatcher.matchEntry(entry, allTotps, limit = 1)
+                        .firstOrNull()?.entry
+                    CsvExportAccount(
+                        entry = entry,
+                        groupName = entry.groupId?.let { groupMap[it] },
+                        linkedTotp = matchedTotp
+                    )
+                }
+                if (exportItems.isEmpty()) throw IllegalStateException("未找到可导出的账号")
+                val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.CHINA).format(Date())
+                val name = CsvExporter.buildFileName(
+                    platformTitle = state.platformTitle,
+                    accountCount = exportItems.size,
+                    timestamp = timestamp
+                )
+                Triple(name, CsvExporter.export(exportItems), exportItems.size)
+            }
+
+            val savedDirUri = container.settings.csvExportDirUri.value
+            val dirValid = savedDirUri != null && withContext(Dispatchers.IO) {
+                ExportDirectoryManager.hasValidTreePermission(app, savedDirUri)
+            }
+            if (dirValid) {
+                val written = withContext(Dispatchers.IO) {
+                    ExportDirectoryManager.writeFileToTree(
+                        context = app,
+                        treeUriString = savedDirUri!!,
+                        displayName = fileName,
+                        mimeType = ExportDirectoryManager.MIME_CSV,
+                        bytes = csvText.toByteArray(Charsets.UTF_8)
+                    )
+                }
+                if (written.isSuccess) {
+                    val info = written.getOrThrow()
+                    _csvExport.value = CsvExportUi(csvDirValid = true)
+                    _feedback.value = "已导出 $count 个账号至 ${info.folderDisplayName} / ${info.displayName}"
+                    return
+                }
+            }
+
+            // 未设默认目录或权限失效时，回退至系统 SAF 保存对话框
+            _csvExport.value = CsvExportUi(
+                csvDirValid = dirValid,
+                pendingSafCsv = fileName to csvText
+            )
+        } catch (e: Exception) {
+            _csvExport.update { it.copy(busy = false, error = "导出失败：${e.message}") }
+        }
+    }
+
+    /** 系统 SAF 保存对话框返回后写入 CSV 文本；取消时清理待写缓存。 */
+    fun writePendingSafCsvTo(uri: Uri?) {
+        val pending = _csvExport.value.pendingSafCsv ?: return
+        if (uri == null) {
+            _csvExport.update { it.copy(pendingSafCsv = null) }
+            _feedback.value = "已取消导出 CSV"
+            return
+        }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    app.contentResolver.openOutputStream(uri)?.use {
+                        it.write(pending.second.toByteArray(Charsets.UTF_8))
+                    } ?: throw IllegalStateException("无法打开输出流")
+                }
+                val savedName = withContext(Dispatchers.IO) {
+                    ExportDirectoryManager.queryDisplayName(app, uri) ?: pending.first
+                }
+                _csvExport.update { it.copy(pendingSafCsv = null) }
+                _feedback.value = "CSV 已导出：$savedName"
+            } catch (e: Exception) {
+                _csvExport.update { it.copy(pendingSafCsv = null) }
+                _feedback.value = "写入 CSV 失败：${e.message}"
+            }
         }
     }
 

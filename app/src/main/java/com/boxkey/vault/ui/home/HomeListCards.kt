@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -721,18 +722,21 @@ internal fun AccountPlatformGroupCard(
                 Column {
                     BkGroupDivider(startIndent = 0.dp)
                     group.items.forEachIndexed { idx, item ->
-                        if (idx > 0) BkGroupDivider(startIndent = 14.dp)
-                        PlatformSubAccountRow(
-                            w = item,
-                            parentTitle = group.displayTitle,
-                            groupName = if (showGroupBadgeOnCard) {
-                                item.entry.groupId?.let { groupMap[it] }
-                            } else null,
-                            onOpen = { onOpenAccount(item.entry.id) },
-                            onCopyUsername = { value -> onCopyUsername(item, value) },
-                            onCopyPassword = { onCopyPassword(item) },
-                            onLongClick = { onLongClickAccount(item) }
-                        )
+                        // 按账号主键绑定子树组合状态：即便顺序变动，「✓ 已复制」态变也严守对应账号，绝不留在原下标。
+                        key(item.entry.id) {
+                            if (idx > 0) BkGroupDivider(startIndent = 14.dp)
+                            PlatformSubAccountRow(
+                                w = item,
+                                parentTitle = group.displayTitle,
+                                groupName = if (showGroupBadgeOnCard) {
+                                    item.entry.groupId?.let { groupMap[it] }
+                                } else null,
+                                onOpen = { onOpenAccount(item.entry.id) },
+                                onCopyUsername = { value -> onCopyUsername(item, value) },
+                                onCopyPassword = { onCopyPassword(item) },
+                                onLongClick = { onLongClickAccount(item) }
+                            )
+                        }
                     }
                 }
             }
@@ -831,6 +835,7 @@ private fun PlatformSubAccountRow(
         ) {
             if (copyableUser.isNotEmpty()) {
                 SubAccountCopyPill(
+                    stateKey = w.entry.id to "user",
                     label = userLabel,
                     copiedLabel = copiedLabel,
                     accentTone = false,
@@ -839,6 +844,7 @@ private fun PlatformSubAccountRow(
             }
             if (w.entry.password.isNotBlank()) {
                 SubAccountCopyPill(
+                    stateKey = w.entry.id to "pass",
                     label = passLabel,
                     copiedLabel = copiedLabel,
                     accentTone = true,
@@ -849,9 +855,10 @@ private fun PlatformSubAccountRow(
     }
 }
 
-/** 子账号行内紧凑快抄胶囊：点击触觉反馈 + 1.2s 翡翠绿「✓ 已复制」态变。 */
+/** 子账号行内紧凑快抄胶囊：点击触觉反馈 + 1.2s 翡翠绿「✓ 已复制」态变（状态严格绑定账号 ID）。 */
 @Composable
 private fun SubAccountCopyPill(
+    stateKey: Any,
     label: String,
     copiedLabel: String,
     accentTone: Boolean,
@@ -859,7 +866,7 @@ private fun SubAccountCopyPill(
 ) {
     val c = BkTheme.colors
     val haptics = LocalHapticFeedback.current
-    var copied by remember { mutableStateOf(false) }
+    var copied by remember(stateKey) { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
         if (copied) {
