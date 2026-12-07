@@ -1,6 +1,9 @@
 package com.boxkey.vault.ui.home
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
@@ -13,11 +16,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.boxkey.vault.R
 import com.boxkey.vault.crypto.TotpAlgorithm
 import com.boxkey.vault.data.db.TotpEntry
@@ -28,6 +33,9 @@ import com.boxkey.vault.ui.components.BkSheetAction
 import com.boxkey.vault.ui.components.EntryActionSheet
 import com.boxkey.vault.ui.components.PasswordGeneratorSheet
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.BurstVariant
+import com.boxkey.vault.ui.theme.MarathonActionSlab
+import com.boxkey.vault.ui.theme.MarathonModalShell
 import com.boxkey.vault.ui.totp.TotpQrDialog
 
 /* ============ 首页各类底部面板与确认框（从 HomeScreen 拆出，行为保持不变） ============ */
@@ -170,6 +178,52 @@ internal fun BatchDeleteConfirmDialog(
     val baseMessage = stringResource(R.string.home_batch_delete_message, count, scopeLabel)
     val totpNote = if (isTotpTab) stringResource(R.string.home_batch_delete_totp_note) else null
     val batchMessage = if (totpNote != null) "$baseMessage\n$totpNote" else baseMessage
+    if (BkTheme.isMarathon) {
+        Dialog(onDismissRequest = onDismiss) {
+            MarathonModalShell(
+                code = "WARN // BATCH_TRASH",
+                title = stringResource(R.string.home_trash_dialog_title),
+                danger = true,
+                onDismiss = onDismiss,
+                footer = {
+                    MarathonActionSlab(
+                        onClick = onDismiss,
+                        backgroundColor = c.surfaceElevated,
+                        borderColor = c.borderStrong,
+                        burstColor = c.accent,
+                        burstVariant = BurstVariant.RETICLE
+                    ) {
+                        Text(
+                            stringResource(R.string.common_cancel),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = c.textSecondary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    MarathonActionSlab(
+                        onClick = onConfirm,
+                        backgroundColor = c.danger,
+                        borderColor = c.danger,
+                        burstColor = Color.White,
+                        burstVariant = BurstVariant.SHARDS
+                    ) {
+                        Text(
+                            stringResource(R.string.home_batch_delete_confirm, count),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            ) {
+                Text(text = batchMessage, fontSize = 13.5.sp, color = c.textSecondary, lineHeight = 20.sp)
+            }
+        }
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.surface,
@@ -214,6 +268,57 @@ internal fun PendingDeleteDialog(
     onConfirm: () -> Unit
 ) {
     val c = BkTheme.colors
+    if (BkTheme.isMarathon) {
+        Dialog(onDismissRequest = onDismiss) {
+            MarathonModalShell(
+                code = "WARN // SOFT_DELETE",
+                title = stringResource(R.string.home_trash_dialog_title),
+                danger = true,
+                onDismiss = onDismiss,
+                footer = {
+                    MarathonActionSlab(
+                        onClick = onDismiss,
+                        backgroundColor = c.surfaceElevated,
+                        borderColor = c.borderStrong,
+                        burstColor = c.accent,
+                        burstVariant = BurstVariant.RETICLE
+                    ) {
+                        Text(
+                            stringResource(R.string.common_cancel),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = c.textSecondary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    MarathonActionSlab(
+                        onClick = onConfirm,
+                        backgroundColor = c.danger,
+                        borderColor = c.danger,
+                        burstColor = Color.White,
+                        burstVariant = BurstVariant.SHARDS
+                    ) {
+                        Text(
+                            stringResource(R.string.home_trash_move),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            ) {
+                Text(
+                    stringResource(R.string.home_delete_message, item.title),
+                    fontSize = 13.5.sp,
+                    color = c.textSecondary,
+                    lineHeight = 20.sp
+                )
+            }
+        }
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.surface,

@@ -90,8 +90,22 @@ import com.boxkey.vault.ui.components.BkQrGlyph
 import com.boxkey.vault.ui.components.BkSearchField
 import com.boxkey.vault.ui.components.GroupManageSheet
 import com.boxkey.vault.ui.copyToClipboard
+import com.boxkey.vault.ui.theme.BkAdaptiveSnackbarHost
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.BurstVariant
+import com.boxkey.vault.ui.theme.DotMatrixShape
+import com.boxkey.vault.ui.theme.DotMatrixTone
+import com.boxkey.vault.ui.theme.DotMatrixVariant
+import com.boxkey.vault.ui.theme.MarathonActionSlab
+import com.boxkey.vault.ui.theme.MarathonKeycap
+import com.boxkey.vault.ui.theme.MarathonMicroMatrix
+import com.boxkey.vault.ui.theme.MarathonReveal
+import com.boxkey.vault.ui.theme.MarathonRevealMode
+import com.boxkey.vault.ui.theme.MarathonScrambleText
+import com.boxkey.vault.ui.theme.MarathonTopCrtEmblem
+import com.boxkey.vault.ui.theme.MicroMatrixShape
+import com.boxkey.vault.ui.theme.MicroMatrixVariant
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.vault.VaultSession
 import kotlinx.coroutines.delay
@@ -146,6 +160,7 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
 
     val haptics = LocalHapticFeedback.current
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
 
     var showGroupSheet by remember { mutableStateOf(false) }
     var showTagSheet by remember { mutableStateOf(false) }
@@ -447,7 +462,8 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
         totpCount,
         searchMatches,
         searching,
-        tabLabels
+        tabLabels,
+        isMarathon
     ) {
         fun matchBadgeAt(index: Int): Int? =
             if (searching) searchMatches.getOrElse(index) { 0 }.takeIf { it > 0 } else null
@@ -455,13 +471,26 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
             BkNavTab(tabLabels[0], accountCount, matchBadgeAt(0)) { tint -> NavKeyGlyph(tint) },
             BkNavTab(tabLabels[1], aiCount, matchBadgeAt(1)) { tint -> NavAiGlyph(tint) },
             BkNavTab(tabLabels[2], promptCount, matchBadgeAt(2)) { tint -> NavPromptGlyph(tint) },
-            BkNavTab(tabLabels[3], totpCount, matchBadgeAt(3)) { tint -> NavTotpGlyph(tint) }
+            BkNavTab(tabLabels[3], totpCount, matchBadgeAt(3)) { tint ->
+                if (isMarathon) {
+                    // 1:1 复刻 marathon-ui.html 手机底部导航栏：动态 2FA 遥测页签嵌入 orbit-4 四象限跃迁核
+                    MarathonMicroMatrix(
+                        variant = MicroMatrixVariant.ORBIT_4,
+                        size = 17.dp,
+                        color = tint,
+                        shape = MicroMatrixShape.TRIANGLE,
+                        speed = 1.0f
+                    )
+                } else {
+                    NavTotpGlyph(tint)
+                }
+            }
         )
     }
 
     Scaffold(
-        containerColor = c.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = if (isMarathon) Color.Transparent else c.background,
+        snackbarHost = { BkAdaptiveSnackbarHost(snackbarHostState) },
         topBar = {
             AnimatedContent(
                 targetState = selectionMode,
@@ -482,7 +511,7 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .background(c.background)
+                            .background(if (isMarathon) Color.Transparent else c.background)
                             .statusBarsPadding()
                             .padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -492,48 +521,83 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                                 .weight(1f)
                                 .padding(end = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(if (isMarathon) 8.dp else 6.dp)
                         ) {
+                            if (isMarathon) {
+                                // 0 额外高度：直接将各 Tab 对应的活体磷光 CRT 点阵嵌入顶栏徽章，完全不挡列表视野
+                                val (emblemVariant, emblemTone) = when (tab) {
+                                    0 -> DotMatrixVariant.MEMORY to DotMatrixTone.COBALT
+                                    1 -> DotMatrixVariant.BOOT_MESH to DotMatrixTone.EMERALD
+                                    2 -> DotMatrixVariant.SHARD to DotMatrixTone.PRIMARY
+                                    else -> {
+                                        val remSec = 30 - ((nowMs / 1000L) % 30L).toInt()
+                                        DotMatrixVariant.DITHER_RING to if (remSec <= 5) DotMatrixTone.DANGER else DotMatrixTone.PRIMARY
+                                    }
+                                }
+                                MarathonTopCrtEmblem(
+                                    variant = emblemVariant,
+                                    tone = emblemTone,
+                                    shape = DotMatrixShape.TRIANGLE,
+                                    size = 28.dp
+                                )
+                            }
                             AnimatedContent(
                                 targetState = sectionTitle,
                                 transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(110)) },
                                 modifier = Modifier.weight(1f, fill = false),
                                 label = "sectionTitle"
                             ) { title ->
-                                // 基准 20.sp 与右侧 34.dp 图标群视觉平衡；若开启系统超大字号仍遇溢出，逐级收敛至 15.sp 避免出现省略号
-                                var titleSizeSp by remember(title) { mutableStateOf(20f) }
-                                Text(
-                                    text = title,
-                                    fontSize = titleSizeSp.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.3).sp,
-                                    color = c.textPrimary,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    onTextLayout = { result ->
-                                        if (result.hasVisualOverflow && titleSizeSp > 15f) {
-                                            titleSizeSp = (titleSizeSp - 1.5f).coerceAtLeast(15f)
+                                if (isMarathon) {
+                                    MarathonScrambleText(
+                                        text = title,
+                                        replayKey = tab,
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.6.sp,
+                                        color = c.textPrimary
+                                    )
+                                } else {
+                                    var titleSizeSp by remember(title) { mutableStateOf(20f) }
+                                    Text(
+                                        text = title,
+                                        fontSize = titleSizeSp.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.3).sp,
+                                        color = c.textPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        onTextLayout = { result ->
+                                            if (result.hasVisualOverflow && titleSizeSp > 15f) {
+                                                titleSizeSp = (titleSizeSp - 1.5f).coerceAtLeast(15f)
+                                            }
                                         }
-                                    }
-                                )
+                                    )
+                                }
                             }
                             if (currentTotalCount > 0) {
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(c.surfaceMuted)
-                                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "$currentTotalCount",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = c.monoFamily,
-                                        color = c.textSecondary,
-                                        maxLines = 1,
-                                        softWrap = false
+                                if (isMarathon) {
+                                    MarathonKeycap(
+                                        label = "%02d".format(currentTotalCount),
+                                        highlighted = false
                                     )
+                                } else {
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(c.surfaceMuted)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "$currentTotalCount",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = c.monoFamily,
+                                            color = c.textSecondary,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -553,15 +617,16 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                                 onClick = { nav.navigate("trash") }
                             )
                             if (trashCount > 0) {
+                                val badgeShape = RoundedCornerShape(if (isMarathon) 0.dp else 999.dp)
                                 Box(
                                     Modifier
                                         .align(Alignment.TopEnd)
                                         .offset(x = 4.dp, y = (-4).dp)
                                         .height(16.dp)
                                         .widthIn(min = 16.dp)
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(badgeShape)
                                         .background(c.warn)
-                                        .border(1.2.dp, c.background, RoundedCornerShape(999.dp))
+                                        .border(1.2.dp, c.background, badgeShape)
                                         .padding(horizontal = 4.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -570,7 +635,7 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = c.monoFamily,
-                                        color = Color.White,
+                                        color = if (isMarathon) Color(0xFF090A0D) else Color.White,
                                         lineHeight = 11.sp,
                                         maxLines = 1
                                     )
@@ -622,18 +687,15 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(15.dp),
-                            color = c.surface,
-                            border = BorderStroke(0.75.dp, c.borderStrong),
-                            shadowElevation = if (c.isDark) 2.dp else 4.dp,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .tactileClickable(pressedScale = 0.92f, haptic = true) {
-                                    nav.navigate("totp/edit")
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
+                        if (isMarathon) {
+                            MarathonActionSlab(
+                                onClick = { nav.navigate("totp/edit") },
+                                backgroundColor = c.surfaceElevated,
+                                borderColor = c.borderStrong,
+                                burstColor = c.accent,
+                                burstVariant = BurstVariant.RETICLE,
+                                modifier = Modifier.size(48.dp)
+                            ) {
                                 Icon(
                                     Icons.Filled.Add,
                                     contentDescription = addTotpManualDescription,
@@ -641,32 +703,137 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                                     modifier = Modifier.size(21.dp)
                                 )
                             }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = c.accent,
-                            contentColor = c.onAccent,
-                            shadowElevation = if (c.isDark) 4.dp else 6.dp,
-                            modifier = Modifier.tactileClickable(pressedScale = 0.94f, haptic = true) {
-                                nav.navigate("totp/scan?fromHome=true")
-                            }
-                        ) {
-                            Row(
-                                Modifier
-                                    .height(52.dp)
-                                    .padding(horizontal = if (fabExpanded) 18.dp else 15.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            MarathonActionSlab(
+                                onClick = { nav.navigate("totp/scan?fromHome=true") },
+                                backgroundColor = c.accent,
+                                borderColor = c.accent,
+                                burstColor = c.onAccent,
+                                burstVariant = BurstVariant.SHARDS
                             ) {
-                                BkQrGlyph(tint = c.onAccent, modifier = Modifier.size(20.dp))
-                                AnimatedVisibility(
-                                    visible = fabExpanded,
-                                    enter = expandHorizontally(BkMotion.smooth()) + fadeIn(tween(160)),
-                                    exit = shrinkHorizontally(BkMotion.smooth()) + fadeOut(tween(120))
+                                Row(
+                                    Modifier
+                                        .height(50.dp)
+                                        .padding(horizontal = if (fabExpanded) 18.dp else 15.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(scanAddLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    BkQrGlyph(tint = c.onAccent, modifier = Modifier.size(19.dp))
+                                    AnimatedVisibility(
+                                        visible = fabExpanded,
+                                        enter = expandHorizontally(BkMotion.smooth()) + fadeIn(tween(160)),
+                                        exit = shrinkHorizontally(BkMotion.smooth()) + fadeOut(tween(120))
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                scanAddLabel,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.5.sp,
+                                                color = c.onAccent
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(15.dp),
+                                color = c.surface,
+                                border = BorderStroke(0.75.dp, c.borderStrong),
+                                shadowElevation = if (c.isDark) 2.dp else 4.dp,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .tactileClickable(pressedScale = 0.92f, haptic = true) {
+                                        nav.navigate("totp/edit")
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Filled.Add,
+                                        contentDescription = addTotpManualDescription,
+                                        tint = c.textPrimary,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = c.accent,
+                                contentColor = c.onAccent,
+                                shadowElevation = if (c.isDark) 4.dp else 6.dp,
+                                modifier = Modifier.tactileClickable(pressedScale = 0.94f, haptic = true) {
+                                    nav.navigate("totp/scan?fromHome=true")
+                                }
+                            ) {
+                                Row(
+                                    Modifier
+                                        .height(52.dp)
+                                        .padding(horizontal = if (fabExpanded) 18.dp else 15.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BkQrGlyph(tint = c.onAccent, modifier = Modifier.size(20.dp))
+                                    AnimatedVisibility(
+                                        visible = fabExpanded,
+                                        enter = expandHorizontally(BkMotion.smooth()) + fadeIn(tween(160)),
+                                        exit = shrinkHorizontally(BkMotion.smooth()) + fadeOut(tween(120))
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(scanAddLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (isMarathon) {
+                    MarathonActionSlab(
+                        onClick = {
+                            nav.navigate(
+                                when (tab) {
+                                    0 -> "account/edit"
+                                    1 -> "ai/edit"
+                                    else -> "prompt/edit"
+                                }
+                            )
+                        },
+                        backgroundColor = c.accent,
+                        borderColor = c.accent,
+                        burstColor = c.onAccent,
+                        burstVariant = BurstVariant.SHARDS
+                    ) {
+                        Row(
+                            Modifier
+                                .height(50.dp)
+                                .padding(horizontal = if (fabExpanded) 18.dp else 15.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = addDescription,
+                                tint = c.onAccent,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            AnimatedVisibility(
+                                visible = fabExpanded,
+                                enter = expandHorizontally(BkMotion.smooth()) + fadeIn(tween(160)),
+                                exit = shrinkHorizontally(BkMotion.smooth()) + fadeOut(tween(120))
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Spacer(Modifier.width(7.dp))
+                                    AnimatedContent(
+                                        targetState = fabNewLabel,
+                                        transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(100)) },
+                                        label = "mFabLabel"
+                                    ) { labelText ->
+                                        Text(
+                                            labelText,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.5.sp,
+                                            color = c.onAccent
+                                        )
                                     }
                                 }
                             }
@@ -880,13 +1047,14 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                 enter = fadeIn(tween(180)) + expandVertically(BkMotion.smooth()),
                 exit = fadeOut(tween(120)) + shrinkVertically(BkMotion.smooth())
             ) {
+                val bannerShape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp)
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(bannerShape)
                         .background(c.warnSoft)
-                        .border(0.5.dp, c.warn.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                        .border(if (isMarathon) 1.dp else 0.5.dp, c.warn.copy(alpha = if (isMarathon) 0.6f else 0.28f), bannerShape)
                         .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -935,11 +1103,13 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
             }
 
             // 内容区：搜索态（非多选）切到跨 4 域聚合页，其余状态沿用原有 Tab 列表
+            // Marathon 模式使用 1:1 `.mui-reveal--wipe`（3dp 酸性伏特荧光激光前沿左→右硬切展开）
             AnimatedContent(
                 targetState = if (searching && !selectionMode) HOME_SEARCH_PANE else tab,
                 transitionSpec = {
-                    if (initialState == HOME_SEARCH_PANE || targetState == HOME_SEARCH_PANE) {
-                        // 进出搜索聚合页用柔和淡入淡出，避免与 Tab 左右滑动方向互相打架
+                    if (isMarathon) {
+                        fadeIn(tween(70)) togetherWith fadeOut(tween(60))
+                    } else if (initialState == HOME_SEARCH_PANE || targetState == HOME_SEARCH_PANE) {
                         fadeIn(tween(200)) togetherWith fadeOut(tween(120))
                     } else {
                         val dir = if (targetState > initialState) 1 else -1
@@ -950,85 +1120,99 @@ fun HomeScreen(vault: VaultSession, nav: NavController) {
                 label = "homeTabContent",
                 modifier = Modifier.weight(1f)
             ) { currentTab ->
-                when (currentTab) {
-                    HOME_SEARCH_PANE -> {
-                        GlobalSearchBody(
-                            results = globalSearch,
-                            scope = searchScope,
-                            nowMs = nowMs,
+                val tabBody: @Composable () -> Unit = {
+                    when (currentTab) {
+                        HOME_SEARCH_PANE -> {
+                            GlobalSearchBody(
+                                results = globalSearch,
+                                scope = searchScope,
+                                nowMs = nowMs,
+                                vm = vm,
+                                app = app,
+                                nav = nav,
+                                onLongPress = { actionTarget = it },
+                                onClearSearch = { vm.setQuery("") },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        0 -> AccountTabContent(
+                            items = (list as? HomeList.Accounts)?.items.orEmpty(),
+                            groupSamePlatform = groupSamePlatform,
+                            filtered = filtered,
+                            query = query,
+                            searchMatches = searchMatches,
+                            showGroupBadgeOnCard = showGroupBadgeOnCard,
+                            groupMap = groupMap,
+                            selectionMode = selectionMode,
+                            selectedIds = selectedIds,
+                            listState = accountListState,
                             vm = vm,
                             app = app,
                             nav = nav,
-                            onLongPress = { actionTarget = it },
-                            onClearSearch = { vm.setQuery("") },
-                            modifier = Modifier.fillMaxSize()
+                            onLongClick = { actionTarget = it }
+                        )
+
+                        1 -> AiTabContent(
+                            items = (list as? HomeList.Ai)?.items.orEmpty(),
+                            filtered = filtered,
+                            query = query,
+                            searchMatches = searchMatches,
+                            showGroupBadgeOnCard = showGroupBadgeOnCard,
+                            groupMap = groupMap,
+                            selectionMode = selectionMode,
+                            selectedIds = selectedIds,
+                            listState = aiListState,
+                            vm = vm,
+                            app = app,
+                            nav = nav,
+                            onLongClick = { actionTarget = it }
+                        )
+
+                        2 -> PromptTabContent(
+                            items = (list as? HomeList.Prompts)?.items.orEmpty(),
+                            filtered = filtered,
+                            query = query,
+                            searchMatches = searchMatches,
+                            showGroupBadgeOnCard = showGroupBadgeOnCard,
+                            groupMap = groupMap,
+                            selectionMode = selectionMode,
+                            selectedIds = selectedIds,
+                            listState = promptListState,
+                            vm = vm,
+                            nav = nav,
+                            onLongClick = { actionTarget = it }
+                        )
+
+                        else -> TotpTabContent(
+                            items = (list as? HomeList.Totps)?.items.orEmpty(),
+                            filtered = filtered,
+                            query = query,
+                            searchMatches = searchMatches,
+                            showGroupBadgeOnCard = showGroupBadgeOnCard,
+                            groupMap = groupMap,
+                            selectionMode = selectionMode,
+                            selectedIds = selectedIds,
+                            nowMs = nowMs,
+                            listState = totpListState,
+                            vm = vm,
+                            app = app,
+                            nav = nav,
+                            onLongClick = { actionTarget = it }
                         )
                     }
-
-                    0 -> AccountTabContent(
-                        items = (list as? HomeList.Accounts)?.items.orEmpty(),
-                        groupSamePlatform = groupSamePlatform,
-                        filtered = filtered,
-                        query = query,
-                        searchMatches = searchMatches,
-                        showGroupBadgeOnCard = showGroupBadgeOnCard,
-                        groupMap = groupMap,
-                        selectionMode = selectionMode,
-                        selectedIds = selectedIds,
-                        listState = accountListState,
-                        vm = vm,
-                        app = app,
-                        nav = nav,
-                        onLongClick = { actionTarget = it }
-                    )
-
-                    1 -> AiTabContent(
-                        items = (list as? HomeList.Ai)?.items.orEmpty(),
-                        filtered = filtered,
-                        query = query,
-                        searchMatches = searchMatches,
-                        showGroupBadgeOnCard = showGroupBadgeOnCard,
-                        groupMap = groupMap,
-                        selectionMode = selectionMode,
-                        selectedIds = selectedIds,
-                        listState = aiListState,
-                        vm = vm,
-                        app = app,
-                        nav = nav,
-                        onLongClick = { actionTarget = it }
-                    )
-
-                    2 -> PromptTabContent(
-                        items = (list as? HomeList.Prompts)?.items.orEmpty(),
-                        filtered = filtered,
-                        query = query,
-                        searchMatches = searchMatches,
-                        showGroupBadgeOnCard = showGroupBadgeOnCard,
-                        groupMap = groupMap,
-                        selectionMode = selectionMode,
-                        selectedIds = selectedIds,
-                        listState = promptListState,
-                        vm = vm,
-                        nav = nav,
-                        onLongClick = { actionTarget = it }
-                    )
-
-                    else -> TotpTabContent(
-                        items = (list as? HomeList.Totps)?.items.orEmpty(),
-                        filtered = filtered,
-                        query = query,
-                        searchMatches = searchMatches,
-                        showGroupBadgeOnCard = showGroupBadgeOnCard,
-                        groupMap = groupMap,
-                        selectionMode = selectionMode,
-                        selectedIds = selectedIds,
-                        nowMs = nowMs,
-                        listState = totpListState,
-                        vm = vm,
-                        app = app,
-                        nav = nav,
-                        onLongClick = { actionTarget = it }
-                    )
+                }
+                if (isMarathon) {
+                    MarathonReveal(
+                        mode = if (currentTab == HOME_SEARCH_PANE) MarathonRevealMode.SHUTTER else MarathonRevealMode.WIPE,
+                        replayKey = currentTab,
+                        durationMs = 340,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        tabBody()
+                    }
+                } else {
+                    tabBody()
                 }
             }
         }

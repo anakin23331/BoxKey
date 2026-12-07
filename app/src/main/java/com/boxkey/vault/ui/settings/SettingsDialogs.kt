@@ -54,7 +54,13 @@ import com.boxkey.vault.ui.components.BkGroupDivider
 import com.boxkey.vault.ui.components.BkPill
 import com.boxkey.vault.ui.components.BkSectionLabel
 import com.boxkey.vault.ui.components.PillStyle
+import com.boxkey.vault.ui.theme.BkAdaptiveBottomSheet
+import com.boxkey.vault.ui.theme.BkAdaptiveDialog
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.MarathonKeycap
+import com.boxkey.vault.ui.theme.MarathonMicroMatrix
+import com.boxkey.vault.ui.theme.MicroMatrixShape
+import com.boxkey.vault.ui.theme.MicroMatrixVariant
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.vault.BackupManager
 import com.boxkey.vault.vault.CsvFormat
@@ -79,18 +85,20 @@ private fun SheetBody(
     content: @Composable () -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     Column(
         Modifier
             .fillMaxWidth()
             .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-            .navigationBarsPadding()
             .padding(horizontal = 20.dp)
-            .padding(bottom = 24.dp),
+            .padding(top = if (isMarathon) 14.dp else 0.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.textPrimary)
-            Text(subtitle, fontSize = 12.5.sp, color = c.textSecondary, lineHeight = 18.sp)
+        if (!isMarathon) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.textPrimary)
+                Text(subtitle, fontSize = 12.5.sp, color = c.textSecondary, lineHeight = 18.sp)
+            }
         }
         content()
     }
@@ -108,10 +116,15 @@ private fun OptionSheet(
     options: List<SheetOption>,
     current: Int,
     onSelect: (Int) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    code: String = "CFG // OPTION"
 ) {
-    val c = BkTheme.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
+    BkAdaptiveBottomSheet(
+        onDismissRequest = onDismiss,
+        title = title,
+        code = code,
+        subtitle = subtitle
+    ) {
         SheetBody(title, subtitle) {
             BkGroupCard {
                 options.forEachIndexed { index, option ->
@@ -134,49 +147,55 @@ private fun PasswordPromptDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
     error: String? = null,
-    busyText: String? = null
+    busyText: String? = null,
+    code: String = "AUTH // VERIFY"
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val fieldColors = settingsFieldColors()
     var pw by remember { mutableStateOf("") }
     var revealed by remember { mutableStateOf(false) }
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
-        title = { Text(title, fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(message, fontSize = 13.sp, color = c.textSecondary)
-                SecretField(
-                    value = pw,
-                    onValueChange = { pw = it },
-                    label = label,
-                    colors = fieldColors,
-                    revealed = revealed,
-                    onToggleReveal = { revealed = !revealed },
-                    isError = error != null,
-                    supportingText = error?.let { err -> ({ Text(err) }) }
-                )
-                if (busy && busyText != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+        title = title,
+        code = code,
+        confirmText = confirmText,
+        onConfirm = { onConfirm(pw) },
+        confirmEnabled = pw.isNotEmpty() && !busy,
+        dismissText = stringResource(R.string.common_cancel),
+        dismissEnabled = !busy
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(message, fontSize = 13.sp, color = c.textSecondary)
+            SecretField(
+                value = pw,
+                onValueChange = { pw = it },
+                label = label,
+                colors = fieldColors,
+                revealed = revealed,
+                onToggleReveal = { revealed = !revealed },
+                isError = error != null,
+                supportingText = error?.let { err -> ({ Text(err) }) }
+            )
+            if (busy && busyText != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isMarathon) {
+                        MarathonMicroMatrix(
+                            variant = MicroMatrixVariant.MICRO_3X3,
+                            size = 15.dp,
+                            color = c.accent,
+                            shape = MicroMatrixShape.SQUARE,
+                            speed = 1.2f
+                        )
+                    } else {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
-                        Spacer(Modifier.width(8.dp))
-                        Text(busyText, fontSize = 12.5.sp, color = c.textSecondary)
                     }
+                    Spacer(Modifier.width(8.dp))
+                    Text(busyText, fontSize = 12.5.sp, color = c.textSecondary)
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(pw) }, enabled = pw.isNotEmpty() && !busy) {
-                Text(confirmText, color = c.accent, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
-                Text(stringResource(R.string.common_cancel), color = c.textSecondary)
-            }
         }
-    )
+    }
 }
 
 /** 开源协议与三方组件致谢面板。 */
@@ -185,6 +204,8 @@ private fun PasswordPromptDialog(
 internal fun OpenSourceInfoSheet(onDismiss: () -> Unit) {
     val c = BkTheme.colors
     val context = LocalContext.current
+    val sheetTitle = stringResource(R.string.settings_open_source_title)
+    val sheetSubtitle = stringResource(R.string.settings_oss_sheet_subtitle)
     // 组件名是品牌专有名词，保持原文；描述逐条本地化。
     val credits = remember(context) {
         listOf(
@@ -195,10 +216,15 @@ internal fun OpenSourceInfoSheet(onDismiss: () -> Unit) {
             "Inter & JetBrains Mono" to context.getString(R.string.settings_oss_fonts_desc)
         )
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
+    BkAdaptiveBottomSheet(
+        onDismissRequest = onDismiss,
+        title = sheetTitle,
+        code = "SYS // OPEN_SOURCE",
+        subtitle = sheetSubtitle
+    ) {
         SheetBody(
-            title = stringResource(R.string.settings_open_source_title),
-            subtitle = stringResource(R.string.settings_oss_sheet_subtitle),
+            title = sheetTitle,
+            subtitle = sheetSubtitle,
             scrollable = true
         ) {
             BkGroupCard {
@@ -277,11 +303,19 @@ internal fun LocalBackupHistorySheet(
     onDismiss: () -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val context = LocalContext.current
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
+    val sheetTitle = stringResource(R.string.settings_local_backups_title)
+    val sheetSubtitle = stringResource(R.string.settings_local_backups_subtitle, localFiles.size)
+    BkAdaptiveBottomSheet(
+        onDismissRequest = onDismiss,
+        title = sheetTitle,
+        code = "VAULT // SNAPSHOTS",
+        subtitle = sheetSubtitle
+    ) {
         SheetBody(
-            title = stringResource(R.string.settings_local_backups_title),
-            subtitle = stringResource(R.string.settings_local_backups_subtitle, localFiles.size)
+            title = sheetTitle,
+            subtitle = sheetSubtitle
         ) {
             if (localFiles.isEmpty()) {
                 Text(
@@ -295,8 +329,9 @@ internal fun LocalBackupHistorySheet(
                     localFiles.forEachIndexed { index, item ->
                         if (index > 0) BkGroupDivider(startIndent = 14.dp)
                         Row(
-                            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            Modifier.fillMaxWidth().padding(start = 14.dp, end = if (isMarathon) 12.dp else 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(if (isMarathon) 6.dp else 0.dp)
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
@@ -314,19 +349,33 @@ internal fun LocalBackupHistorySheet(
                                     color = c.textSecondary
                                 )
                             }
-                            TextButton(onClick = { onRestore(item.name) }) {
-                                Text(
-                                    stringResource(R.string.common_restore),
-                                    color = c.accent,
-                                    fontWeight = FontWeight.SemiBold
+                            if (isMarathon) {
+                                MarathonKeycap(
+                                    label = stringResource(R.string.common_restore),
+                                    highlighted = true,
+                                    onClick = { onRestore(item.name) }
                                 )
-                            }
-                            TextButton(onClick = { onDeleteRequest(item.name) }) {
-                                Text(
-                                    stringResource(R.string.common_delete),
-                                    color = c.danger,
-                                    fontWeight = FontWeight.Medium
+                                MarathonKeycap(
+                                    label = stringResource(R.string.common_delete),
+                                    highlighted = false,
+                                    accentColor = c.danger,
+                                    onClick = { onDeleteRequest(item.name) }
                                 )
+                            } else {
+                                TextButton(onClick = { onRestore(item.name) }) {
+                                    Text(
+                                        stringResource(R.string.common_restore),
+                                        color = c.accent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                TextButton(onClick = { onDeleteRequest(item.name) }) {
+                                    Text(
+                                        stringResource(R.string.common_delete),
+                                        color = c.danger,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                             }
                         }
                     }
@@ -340,38 +389,22 @@ internal fun LocalBackupHistorySheet(
 @Composable
 internal fun DeleteLocalBackupDialog(name: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     val c = BkTheme.colors
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
-        title = {
-            Text(
-                stringResource(R.string.settings_delete_backup_title),
-                fontWeight = FontWeight.SemiBold,
-                color = c.textPrimary
-            )
-        },
-        text = {
-            Text(
-                stringResource(R.string.settings_delete_backup_message, name),
-                fontSize = 13.sp,
-                color = c.textSecondary
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(name) }) {
-                Text(
-                    stringResource(R.string.common_delete),
-                    color = c.danger,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_cancel), color = c.textSecondary)
-            }
-        }
-    )
+        title = stringResource(R.string.settings_delete_backup_title),
+        code = "VAULT // PURGE_BAK",
+        danger = true,
+        confirmText = stringResource(R.string.common_delete),
+        onConfirm = { onConfirm(name) },
+        dismissText = stringResource(R.string.common_cancel)
+    ) {
+        Text(
+            stringResource(R.string.settings_delete_backup_message, name),
+            fontSize = 13.sp,
+            color = c.textSecondary,
+            lineHeight = 19.sp
+        )
+    }
 }
 
 /**
@@ -392,11 +425,17 @@ internal fun TrustedBrowsersSheet(
     onRemove: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val c = BkTheme.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
+    val sheetTitle = stringResource(R.string.settings_browsers_title)
+    val sheetSubtitle = stringResource(R.string.settings_browsers_sheet_subtitle)
+    BkAdaptiveBottomSheet(
+        onDismissRequest = onDismiss,
+        title = sheetTitle,
+        code = "AUTOFILL // TRUST",
+        subtitle = sheetSubtitle
+    ) {
         SheetBody(
-            title = stringResource(R.string.settings_browsers_title),
-            subtitle = stringResource(R.string.settings_browsers_sheet_subtitle),
+            title = sheetTitle,
+            subtitle = sheetSubtitle,
             scrollable = true
         ) {
             AutofillDiagnostics(autofillEnabled, builtInBrowserCount, pinnedBrowserCount)
@@ -466,6 +505,7 @@ private fun CustomBrowserEditor(
     onRemove: (String) -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val fieldColors = settingsFieldColors()
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -484,26 +524,42 @@ private fun CustomBrowserEditor(
                 },
                 placeholder = { Text(stringResource(R.string.settings_custom_browser_hint)) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
                 colors = fieldColors,
                 isError = error != null,
                 supportingText = error?.let { err -> ({ Text(err) }) },
                 modifier = Modifier.weight(1f)
             )
-            TextButton(
-                onClick = {
-                    val err = onAdd(input)
-                    error = err
-                    if (err == null) input = ""
-                },
-                enabled = input.isNotBlank(),
-                modifier = Modifier.padding(top = 4.dp)
-            ) {
-                Text(
-                    stringResource(R.string.common_add),
-                    color = if (input.isNotBlank()) c.accent else c.textTertiary,
-                    fontWeight = FontWeight.SemiBold
-                )
+            if (isMarathon) {
+                Box(Modifier.padding(top = 10.dp)) {
+                    MarathonKeycap(
+                        label = stringResource(R.string.common_add),
+                        highlighted = input.isNotBlank(),
+                        onClick = {
+                            if (input.isNotBlank()) {
+                                val err = onAdd(input)
+                                error = err
+                                if (err == null) input = ""
+                            }
+                        }
+                    )
+                }
+            } else {
+                TextButton(
+                    onClick = {
+                        val err = onAdd(input)
+                        error = err
+                        if (err == null) input = ""
+                    },
+                    enabled = input.isNotBlank(),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.common_add),
+                        color = if (input.isNotBlank()) c.accent else c.textTertiary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
         // 自定义包名等于把该进程当作浏览器进程，滥用会让钓鱼 App 内嵌 WebView 骗取直出填充
@@ -615,83 +671,77 @@ internal fun CsvImportConfirmDialog(vm: SettingsViewModel, onDismiss: () -> Unit
     } else {
         ""
     }
+    val isMarathon = BkTheme.isMarathon
     val formatLabel = csvFormatLabel(parsed.format)
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
-        title = {
-            Text(
-                stringResource(R.string.settings_csv_confirm_title),
-                fontWeight = FontWeight.SemiBold,
-                color = c.textPrimary
+        title = stringResource(R.string.settings_csv_confirm_title),
+        code = "IMPORT // CSV",
+        confirmText = if (newCount > 0) stringResource(R.string.settings_csv_start_import)
+            else stringResource(R.string.settings_csv_all_exist),
+        onConfirm = { vm.confirmCsvImport() },
+        confirmEnabled = !ui.busy && newCount > 0,
+        dismissText = stringResource(R.string.common_cancel),
+        dismissEnabled = !ui.busy
+    ) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            BkPill(
+                stringResource(R.string.settings_csv_format, formatLabel),
+                PillStyle.BRAND,
+                withDot = false
             )
-        },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                BkPill(
-                    stringResource(R.string.settings_csv_format, formatLabel),
-                    PillStyle.BRAND,
-                    withDot = false
+            Text(
+                summaryBase + duplicatesSuffix + skippedSuffix,
+                fontSize = 13.sp,
+                color = c.textSecondary,
+                lineHeight = 18.sp
+            )
+            if (ui.folderCount > 0) {
+                CsvToggleRow(
+                    stringResource(R.string.settings_csv_groups_toggle, ui.folderCount),
+                    ui.createGroups,
+                    vm::setCsvCreateGroups
                 )
-                Text(
-                    summaryBase + duplicatesSuffix + skippedSuffix,
-                    fontSize = 13.sp,
-                    color = c.textSecondary,
-                    lineHeight = 18.sp
+            }
+            if (ui.totpCount > 0) {
+                CsvToggleRow(
+                    stringResource(R.string.settings_csv_totp_toggle, ui.totpCount),
+                    ui.importTotps,
+                    vm::setCsvImportTotps
                 )
-                if (ui.folderCount > 0) {
-                    CsvToggleRow(
-                        stringResource(R.string.settings_csv_groups_toggle, ui.folderCount),
-                        ui.createGroups,
-                        vm::setCsvCreateGroups
-                    )
-                }
-                if (ui.totpCount > 0) {
-                    CsvToggleRow(
-                        stringResource(R.string.settings_csv_totp_toggle, ui.totpCount),
-                        ui.importTotps,
-                        vm::setCsvImportTotps
-                    )
-                }
-                ui.error?.let { err -> Text(err, fontSize = 12.5.sp, color = c.danger) }
-                if (ui.busy) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(R.string.settings_csv_importing),
-                            fontSize = 12.5.sp,
-                            color = c.textSecondary
+            }
+            ui.error?.let { err -> Text(err, fontSize = 12.5.sp, color = c.danger) }
+            if (ui.busy) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isMarathon) {
+                        MarathonMicroMatrix(
+                            variant = MicroMatrixVariant.MICRO_3X3,
+                            size = 15.dp,
+                            color = c.accent,
+                            shape = MicroMatrixShape.SQUARE,
+                            speed = 1.2f
                         )
+                    } else {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
                     }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.settings_csv_importing),
+                        fontSize = 12.5.sp,
+                        color = c.textSecondary
+                    )
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { vm.confirmCsvImport() }, enabled = !ui.busy && newCount > 0) {
-                Text(
-                    if (newCount > 0) stringResource(R.string.settings_csv_start_import)
-                    else stringResource(R.string.settings_csv_all_exist),
-                    color = if (newCount > 0) c.accent else c.textTertiary,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !ui.busy) {
-                Text(stringResource(R.string.common_cancel), color = c.textSecondary)
             }
         }
-    )
+    }
 }
 
 /** 更改主密码：三个字段各自独立控制明文显隐。 */
 @Composable
 internal fun ChangeMasterPasswordDialog(vm: SettingsViewModel, onDismiss: () -> Unit) {
-    val c = BkTheme.colors
     val fieldColors = settingsFieldColors()
     var old by remember { mutableStateOf("") }
     var new by remember { mutableStateOf("") }
@@ -699,62 +749,42 @@ internal fun ChangeMasterPasswordDialog(vm: SettingsViewModel, onDismiss: () -> 
     var showOld by remember { mutableStateOf(false) }
     var showNew by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
-        title = {
-            Text(
-                stringResource(R.string.settings_change_password_title),
-                fontWeight = FontWeight.SemiBold,
-                color = c.textPrimary
+        title = stringResource(R.string.settings_change_password_title),
+        code = "AUTH // ROTATE_KEY",
+        confirmText = stringResource(R.string.common_ok),
+        onConfirm = { vm.changeMasterPassword(old, new, confirm) { ok -> if (ok) onDismiss() } },
+        confirmEnabled = old.isNotEmpty() && new.isNotEmpty() && confirm.isNotEmpty(),
+        dismissText = stringResource(R.string.common_cancel)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecretField(
+                old,
+                { old = it },
+                stringResource(R.string.settings_current_password),
+                fieldColors,
+                showOld,
+                onToggleReveal = { showOld = !showOld }
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecretField(
-                    old,
-                    { old = it },
-                    stringResource(R.string.settings_current_password),
-                    fieldColors,
-                    showOld,
-                    onToggleReveal = { showOld = !showOld }
-                )
-                SecretField(
-                    new,
-                    { new = it },
-                    stringResource(R.string.settings_new_password_hint),
-                    fieldColors,
-                    showNew,
-                    onToggleReveal = { showNew = !showNew }
-                )
-                SecretField(
-                    confirm,
-                    { confirm = it },
-                    stringResource(R.string.settings_confirm_new_password),
-                    fieldColors,
-                    showConfirm,
-                    onToggleReveal = { showConfirm = !showConfirm }
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { vm.changeMasterPassword(old, new, confirm) { ok -> if (ok) onDismiss() } },
-                enabled = old.isNotEmpty() && new.isNotEmpty() && confirm.isNotEmpty()
-            ) {
-                Text(
-                    stringResource(R.string.common_ok),
-                    color = c.accent,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_cancel), color = c.textSecondary)
-            }
+            SecretField(
+                new,
+                { new = it },
+                stringResource(R.string.settings_new_password_hint),
+                fieldColors,
+                showNew,
+                onToggleReveal = { showNew = !showNew }
+            )
+            SecretField(
+                confirm,
+                { confirm = it },
+                stringResource(R.string.settings_confirm_new_password),
+                fieldColors,
+                showConfirm,
+                onToggleReveal = { showConfirm = !showConfirm }
+            )
         }
-    )
+    }
 }
 
 /** 导出确认：支持现场选择/更改备份导出目录；主密码验证通过后直接写入所选目录或拉起 SAF。 */
@@ -768,6 +798,7 @@ internal fun ExportBackupDialog(
     val backupDirUri by vm.backupExportDirUri.collectAsState()
     val foldersUi by vm.exportFolders.collectAsState()
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val fieldColors = settingsFieldColors()
     val internalLabel = stringResource(R.string.settings_folder_internal_storage)
     val dirLabel = remember(backupDirUri, foldersUi.backupDirValid, internalLabel) {
@@ -778,42 +809,49 @@ internal fun ExportBackupDialog(
     var pw by remember { mutableStateOf("") }
     var revealed by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = vm::dismissExportDialog,
-        containerColor = c.surface,
-        title = {
+        title = stringResource(R.string.settings_export_title),
+        code = "EXPORT // VAULT_BAK",
+        confirmText = stringResource(R.string.settings_export_confirm),
+        onConfirm = { vm.startExport(pw) },
+        confirmEnabled = pw.isNotEmpty() && !ui.busy,
+        dismissText = stringResource(R.string.common_cancel),
+        dismissEnabled = !ui.busy
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                stringResource(R.string.settings_export_title),
-                fontWeight = FontWeight.SemiBold,
-                color = c.textPrimary
+                stringResource(R.string.settings_export_message),
+                fontSize = 13.sp,
+                color = c.textSecondary
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    stringResource(R.string.settings_export_message),
-                    fontSize = 13.sp,
-                    color = c.textSecondary
-                )
-                // 导出目录选择卡片：可在导出前随时指定或切换加密备份保存文件夹
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(c.surfaceMuted)
-                        .border(0.5.dp, c.border, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(R.string.settings_export_dir_label),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.textSecondary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (dirLabel != null) {
+            // 导出目录选择卡片：可在导出前随时指定或切换加密备份保存文件夹
+            val dirShape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(dirShape)
+                    .background(if (isMarathon) c.background else c.surfaceMuted)
+                    .border(if (isMarathon) 1.dp else 0.5.dp, if (isMarathon) c.borderStrong else c.border, dirShape)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.settings_export_dir_label),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isMarathon) c.accent else c.textSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (dirLabel != null) {
+                        if (isMarathon) {
+                            MarathonKeycap(
+                                label = stringResource(R.string.settings_folder_clear_dir),
+                                highlighted = false,
+                                onClick = onClearExportDir
+                            )
+                        } else {
                             Text(
                                 stringResource(R.string.settings_folder_clear_dir),
                                 fontSize = 11.5.sp,
@@ -823,8 +861,19 @@ internal fun ExportBackupDialog(
                                     .tactileClickable(pressedScale = 0.94f, onClick = onClearExportDir)
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             )
-                            Spacer(Modifier.width(4.dp))
                         }
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    if (isMarathon) {
+                        MarathonKeycap(
+                            label = stringResource(
+                                if (dirLabel != null) R.string.settings_folder_change_dir
+                                else R.string.settings_folder_choose_dir
+                            ),
+                            highlighted = true,
+                            onClick = onPickExportDir
+                        )
+                    } else {
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(8.dp))
@@ -843,52 +892,49 @@ internal fun ExportBackupDialog(
                             )
                         }
                     }
+                }
+                Text(
+                    text = dirLabel ?: stringResource(R.string.settings_export_dir_unset_hint),
+                    fontSize = 12.sp,
+                    fontFamily = if (isMarathon && dirLabel != null) c.monoFamily else null,
+                    color = if (dirLabel != null) c.textPrimary else c.textTertiary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            SecretField(
+                value = pw,
+                onValueChange = { pw = it },
+                label = stringResource(R.string.settings_master_password),
+                colors = fieldColors,
+                revealed = revealed,
+                onToggleReveal = { revealed = !revealed },
+                isError = ui.error != null,
+                supportingText = ui.error?.let { err -> ({ Text(err) }) }
+            )
+            if (ui.busy) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isMarathon) {
+                        MarathonMicroMatrix(
+                            variant = MicroMatrixVariant.MICRO_3X3,
+                            size = 15.dp,
+                            color = c.accent,
+                            shape = MicroMatrixShape.SQUARE,
+                            speed = 1.2f
+                        )
+                    } else {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
+                    }
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = dirLabel ?: stringResource(R.string.settings_export_dir_unset_hint),
-                        fontSize = 12.sp,
-                        color = if (dirLabel != null) c.textPrimary else c.textTertiary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        stringResource(R.string.settings_export_busy),
+                        fontSize = 12.5.sp,
+                        color = c.textSecondary
                     )
                 }
-                SecretField(
-                    value = pw,
-                    onValueChange = { pw = it },
-                    label = stringResource(R.string.settings_master_password),
-                    colors = fieldColors,
-                    revealed = revealed,
-                    onToggleReveal = { revealed = !revealed },
-                    isError = ui.error != null,
-                    supportingText = ui.error?.let { err -> ({ Text(err) }) }
-                )
-                if (ui.busy) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(R.string.settings_export_busy),
-                            fontSize = 12.5.sp,
-                            color = c.textSecondary
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { vm.startExport(pw) }, enabled = pw.isNotEmpty() && !ui.busy) {
-                Text(
-                    stringResource(R.string.settings_export_confirm),
-                    color = c.accent,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = vm::dismissExportDialog, enabled = !ui.busy) {
-                Text(stringResource(R.string.common_cancel), color = c.textSecondary)
             }
         }
-    )
+    }
 }
 
 /**
@@ -930,10 +976,14 @@ internal fun ExportFolderBrowserSheet(
         else -> stringResource(R.string.settings_folder_sheet_path_desc, folderPath)
     }
 
-    ModalBottomSheet(
+    val isMarathon = BkTheme.isMarathon
+
+    BkAdaptiveBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = c.surface
+        title = title,
+        code = if (kind == ExportDirKind.BACKUP) "EXPORT // BACKUP_DIR" else "EXPORT // CSV_DIR",
+        subtitle = subtitle,
+        sheetState = sheetState
     ) {
         SheetBody(title = title, subtitle = subtitle, scrollable = true) {
             FlowRow(
@@ -977,7 +1027,17 @@ internal fun ExportFolderBrowserSheet(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent)
+                        if (isMarathon) {
+                            MarathonMicroMatrix(
+                                variant = MicroMatrixVariant.MICRO_3X3,
+                                size = 16.dp,
+                                color = c.accent,
+                                shape = MicroMatrixShape.SQUARE,
+                                speed = 1.2f
+                            )
+                        } else {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent)
+                        }
                         Spacer(Modifier.width(8.dp))
                         Text(
                             stringResource(R.string.common_loading),
@@ -988,12 +1048,13 @@ internal fun ExportFolderBrowserSheet(
                 }
 
                 folderPath == null || !permissionValid -> {
+                    val noticeShape = RoundedCornerShape(if (isMarathon) 0.dp else 14.dp)
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(c.surfaceMuted)
-                            .border(0.5.dp, c.border, RoundedCornerShape(14.dp))
+                            .clip(noticeShape)
+                            .background(if (isMarathon) c.background else c.surfaceMuted)
+                            .border(if (isMarathon) 1.dp else 0.5.dp, if (isMarathon) c.borderStrong else c.border, noticeShape)
                             .padding(14.dp)
                     ) {
                         Text(
@@ -1110,6 +1171,14 @@ private fun FolderActionChip(
     onClick: () -> Unit
 ) {
     val c = BkTheme.colors
+    if (BkTheme.isMarathon) {
+        MarathonKeycap(
+            label = text,
+            highlighted = primary,
+            onClick = onClick
+        )
+        return
+    }
     Box(
         Modifier
             .clip(RoundedCornerShape(10.dp))
@@ -1139,38 +1208,22 @@ internal fun DeleteExportedFileDialog(
     onDismiss: () -> Unit
 ) {
     val c = BkTheme.colors
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
-        title = {
-            Text(
-                stringResource(R.string.settings_folder_delete_title),
-                fontWeight = FontWeight.SemiBold,
-                color = c.textPrimary
-            )
-        },
-        text = {
-            Text(
-                stringResource(R.string.settings_folder_delete_message, file.displayName),
-                fontSize = 13.sp,
-                color = c.textSecondary
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(file) }) {
-                Text(
-                    stringResource(R.string.common_delete),
-                    color = c.danger,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_cancel), color = c.textSecondary)
-            }
-        }
-    )
+        title = stringResource(R.string.settings_folder_delete_title),
+        code = "EXPORT // PURGE_FILE",
+        danger = true,
+        confirmText = stringResource(R.string.common_delete),
+        onConfirm = { onConfirm(file) },
+        dismissText = stringResource(R.string.common_cancel)
+    ) {
+        Text(
+            stringResource(R.string.settings_folder_delete_message, file.displayName),
+            fontSize = 13.sp,
+            color = c.textSecondary,
+            lineHeight = 19.sp
+        )
+    }
 }
 
 /**
@@ -1227,140 +1280,108 @@ private fun ImportModeDialog(
 ) {
     val c = BkTheme.colors
     val isMerge = mode == BackupManager.ImportMode.MERGE
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
-        title = {
+        title = stringResource(R.string.settings_import_mode_title),
+        code = "IMPORT // MODE",
+        danger = !isMerge,
+        confirmText = if (isMerge) stringResource(R.string.settings_import_merge_confirm)
+            else stringResource(R.string.settings_import_overwrite_confirm),
+        onConfirm = onConfirm,
+        confirmEnabled = !busy,
+        dismissText = stringResource(R.string.common_cancel),
+        dismissEnabled = !busy
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                stringResource(R.string.settings_import_mode_title),
-                fontWeight = FontWeight.SemiBold,
-                color = c.textPrimary
+                stringResource(
+                    R.string.settings_import_mode_summary,
+                    accounts,
+                    aiConfigs,
+                    prompts,
+                    totps
+                ),
+                fontSize = 13.sp,
+                color = c.textSecondary
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    stringResource(
-                        R.string.settings_import_mode_summary,
-                        accounts,
-                        aiConfigs,
-                        prompts,
-                        totps
-                    ),
-                    fontSize = 13.sp,
-                    color = c.textSecondary
-                )
-                ImportModeOption(
-                    selected = isMerge,
-                    title = stringResource(R.string.settings_import_merge_title),
-                    subtitle = stringResource(R.string.settings_import_merge_subtitle),
-                    accent = c.accent,
-                    onClick = { onSetMode(BackupManager.ImportMode.MERGE) }
-                )
-                ImportModeOption(
-                    selected = mode == BackupManager.ImportMode.OVERWRITE,
-                    title = stringResource(R.string.settings_import_overwrite_title),
-                    subtitle = stringResource(R.string.settings_import_overwrite_subtitle),
-                    accent = c.danger,
-                    onClick = { onSetMode(BackupManager.ImportMode.OVERWRITE) }
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = !busy) {
-                Text(
-                    if (isMerge) stringResource(R.string.settings_import_merge_confirm)
-                    else stringResource(R.string.settings_import_overwrite_confirm),
-                    color = if (isMerge) c.accent else c.danger,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
-                Text(stringResource(R.string.common_cancel), color = c.textSecondary)
-            }
+            ImportModeOption(
+                selected = isMerge,
+                title = stringResource(R.string.settings_import_merge_title),
+                subtitle = stringResource(R.string.settings_import_merge_subtitle),
+                accent = c.accent,
+                onClick = { onSetMode(BackupManager.ImportMode.MERGE) }
+            )
+            ImportModeOption(
+                selected = mode == BackupManager.ImportMode.OVERWRITE,
+                title = stringResource(R.string.settings_import_overwrite_title),
+                subtitle = stringResource(R.string.settings_import_overwrite_subtitle),
+                accent = c.danger,
+                onClick = { onSetMode(BackupManager.ImportMode.OVERWRITE) }
+            )
         }
-    )
+    }
 }
 
 /** 备份服务器配置：令牌等同凭据，禁用输入法联想且不回显已存值。 */
 @Composable
 internal fun BackupServerConfigDialog(vm: SettingsViewModel, onDismiss: () -> Unit) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val fieldColors = settingsFieldColors()
     val auto by vm.auto.collectAsState()
     // 面板只在 serverDialogOpen 期间组合，remember 初值即「打开面板那一刻」的已存地址
     var url by remember { mutableStateOf(auto.serverUrl) }
     var token by remember { mutableStateOf("") }
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
-        title = {
+        title = stringResource(R.string.settings_server_title),
+        code = "BACKUP // SERVER",
+        confirmText = stringResource(R.string.common_save),
+        onConfirm = { vm.saveServer(url, token.ifBlank { null }) },
+        dismissText = stringResource(R.string.common_cancel)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                stringResource(R.string.settings_server_title),
-                fontWeight = FontWeight.SemiBold,
-                color = c.textPrimary
+                stringResource(R.string.settings_server_message),
+                fontSize = 12.5.sp,
+                color = c.textSecondary
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    stringResource(R.string.settings_server_message),
-                    fontSize = 12.5.sp,
-                    color = c.textSecondary
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.settings_server_url_label)) },
-                    placeholder = { Text("https://example.com/boxkey/upload") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = { Text(stringResource(R.string.settings_server_token_label)) },
-                    placeholder = {
-                        Text(
-                            if (auto.hasToken) {
-                                stringResource(R.string.settings_server_token_keep)
-                            } else {
-                                stringResource(R.string.settings_server_token_hint)
-                            }
-                        )
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                    visualTransformation = PasswordVisualTransformation(),
-                    // 令牌等同凭据：禁用输入法联想 / 自动纠错 / 学习
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        autoCorrectEnabled = false
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { vm.saveServer(url, token.ifBlank { null }) }) {
-                Text(
-                    stringResource(R.string.common_save),
-                    color = c.accent,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_cancel), color = c.textSecondary)
-            }
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                label = { Text(stringResource(R.string.settings_server_url_label)) },
+                placeholder = { Text("https://example.com/boxkey/upload") },
+                singleLine = true,
+                shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = token,
+                onValueChange = { token = it },
+                label = { Text(stringResource(R.string.settings_server_token_label)) },
+                placeholder = {
+                    Text(
+                        if (auto.hasToken) {
+                            stringResource(R.string.settings_server_token_keep)
+                        } else {
+                            stringResource(R.string.settings_server_token_hint)
+                        }
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
+                colors = fieldColors,
+                visualTransformation = PasswordVisualTransformation(),
+                // 令牌等同凭据：禁用输入法联想 / 自动纠错 / 学习
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
         }
-    )
+    }
 }
 
 /** 立即备份并上传：未配置服务器时明确告知本次只做本地备份。 */
@@ -1379,7 +1400,8 @@ internal fun ManualBackupPasswordDialog(vm: SettingsViewModel) {
         busy = auto.busy,
         onConfirm = { pw -> vm.backupNow(pw) {} },
         onDismiss = vm::dismissBackupPasswordDialog,
-        busyText = stringResource(R.string.settings_backup_now_busy)
+        busyText = stringResource(R.string.settings_backup_now_busy),
+        code = "BACKUP // MANUAL"
     )
 }
 
@@ -1387,46 +1409,32 @@ internal fun ManualBackupPasswordDialog(vm: SettingsViewModel) {
 @Composable
 internal fun QuickFillTileGuideDialog(onDismiss: () -> Unit) {
     val c = BkTheme.colors
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
-        title = {
+        title = stringResource(R.string.settings_tile_guide_title),
+        code = "AUTOFILL // TILE_GUIDE",
+        confirmText = stringResource(R.string.settings_got_it),
+        onConfirm = onDismiss
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                stringResource(R.string.settings_tile_guide_title),
-                fontWeight = FontWeight.SemiBold,
-                color = c.textPrimary
+                stringResource(R.string.settings_tile_guide_intro),
+                fontSize = 13.sp,
+                color = c.textSecondary,
+                lineHeight = 19.sp
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    stringResource(R.string.settings_tile_guide_intro),
-                    fontSize = 13.sp,
-                    color = c.textSecondary,
-                    lineHeight = 19.sp
-                )
-                Text(
-                    stringResource(R.string.settings_tile_guide_steps),
-                    fontSize = 13.sp,
-                    color = c.textPrimary,
-                    lineHeight = 21.sp
-                )
-                Text(
-                    stringResource(R.string.settings_tile_guide_footer),
-                    fontSize = 12.sp,
-                    color = c.textTertiary,
-                    lineHeight = 18.sp
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    stringResource(R.string.settings_got_it),
-                    color = c.accent,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+            Text(
+                stringResource(R.string.settings_tile_guide_steps),
+                fontSize = 13.sp,
+                color = c.textPrimary,
+                lineHeight = 21.sp
+            )
+            Text(
+                stringResource(R.string.settings_tile_guide_footer),
+                fontSize = 12.sp,
+                color = c.textTertiary,
+                lineHeight = 18.sp
+            )
         }
-    )
+    }
 }

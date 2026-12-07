@@ -820,6 +820,194 @@ class AutofillFieldClassifierTest {
         assertEquals("https", result.webScheme)
     }
 
+    // ---------- 31. Via/WebView：type=email + VISIBLE_PASSWORD ----------
+
+    @Test
+    fun `Via 邮箱框 html type email 配 VISIBLE_PASSWORD 仍判用户名`() {
+        // WebView / ROM 会给 <input type="email"> 设 VISIBLE_PASSWORD 关闭拼写检查。
+        val visiblePassword = AutofillFieldClassifier.TYPE_CLASS_TEXT or
+            AutofillFieldClassifier.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        val email = snapshot(
+            index = 0,
+            hint = "邮箱",
+            htmlTag = "input",
+            htmlInputType = "email",
+            inputType = visiblePassword,
+            isFocused = true
+        )
+        val password = snapshot(
+            index = 1,
+            htmlTag = "input",
+            htmlInputType = "password",
+            inputType = AutofillFieldClassifier.TYPE_CLASS_TEXT or
+                AutofillFieldClassifier.TYPE_TEXT_VARIATION_PASSWORD
+        )
+
+        assertEquals(FieldRole.USERNAME, AutofillFieldClassifier.classifyNode(email))
+        assertEquals(FieldRole.PASSWORD, AutofillFieldClassifier.classifyNode(password))
+
+        val result = AutofillFieldClassifier.parse(listOf(email, password))
+        assertIndex(0, result.usernameIndex)
+        assertIndex(1, result.passwordIndex)
+        assertTrue(result.passwordFromStrongSignal)
+        assertEquals(FieldRole.USERNAME, result.focusedRole)
+        assertIndex(0, result.focusedIndex)
+    }
+
+    // ---------- 32. 包装节点 / 无 htmlInputType 的邮箱框 ----------
+
+    @Test
+    fun `包装节点邮箱框与真实密码框分级选中密码`() {
+        val visiblePassword = AutofillFieldClassifier.TYPE_CLASS_TEXT or
+            AutofillFieldClassifier.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        val maskedPassword = AutofillFieldClassifier.TYPE_CLASS_TEXT or
+            AutofillFieldClassifier.TYPE_TEXT_VARIATION_PASSWORD
+        val nodes = listOf(
+            // 包装节点：既没有 htmlInputType，也没有密码关键词，只是被标成 VISIBLE_PASSWORD。
+            snapshot(0, hint = "邮箱", inputType = visiblePassword),
+            snapshot(1, hint = "密码", inputType = maskedPassword)
+        )
+
+        assertEquals(FieldRole.USERNAME, AutofillFieldClassifier.classifyNode(nodes[0]))
+        assertEquals(FieldRole.PASSWORD, AutofillFieldClassifier.classifyNode(nodes[1]))
+
+        val result = AutofillFieldClassifier.parse(nodes, requireFocus = false)
+        assertIndex(0, result.usernameIndex)
+        assertIndex(1, result.passwordIndex)
+        assertTrue(result.passwordFromStrongSignal)
+    }
+
+    // ---------- 33. 极简双框保存场景 ----------
+
+    @Test
+    fun `极简双框保存场景不会把邮箱选成密码`() {
+        val visiblePassword = AutofillFieldClassifier.TYPE_CLASS_TEXT or
+            AutofillFieldClassifier.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        val maskedPassword = AutofillFieldClassifier.TYPE_CLASS_TEXT or
+            AutofillFieldClassifier.TYPE_TEXT_VARIATION_PASSWORD
+        // 两个节点都只有 inputType，无 hint / id / htmlInputType：
+        // 原逻辑会把第一个（邮箱）当密码，并且因为密码已占位而丢掉真正的密码框。
+        val nodes = listOf(
+            snapshot(0, inputType = visiblePassword, textValue = "123@qq.com"),
+            snapshot(1, inputType = maskedPassword, textValue = "RealPass")
+        )
+
+        val result = AutofillFieldClassifier.parse(nodes, requireFocus = false)
+        assertIndex(0, result.usernameIndex)
+        assertIndex(1, result.passwordIndex)
+        assertTrue(result.passwordFromStrongSignal)
+        assertEquals(FieldRole.IGNORE, result.focusedRole)
+    }
+
+    // ---------- 34. 找回密码提示 ----------
+
+    @Test
+    fun `找回密码提示的邮箱框判用户名`() {
+        val recover = snapshot(0, hint = "请输入邮箱（用于找回密码）")
+        assertEquals(FieldRole.USERNAME, AutofillFieldClassifier.classifyNode(recover))
+    }
+
+    // ---------- 35. 模糊合并标签 ----------
+
+    @Test
+    fun `模糊合并标签不误判为密码`() {
+        val merged = snapshot(0, hint = "邮箱/密码")
+        val mergedCn = snapshot(1, hint = "账号密码")
+
+        assertEquals(FieldRole.IGNORE, AutofillFieldClassifier.classifyNode(merged))
+        assertEquals(FieldRole.IGNORE, AutofillFieldClassifier.classifyNode(mergedCn))
+    }
+
+    // ---------- 35b. 同时含用户名与密码关键词的真实密码框不被误杀 ----------
+
+    @Test
+    fun `同时含用户名与密码关键词的真实密码框仍判密码`() {
+        // 中文邮箱站：hint 同时含「邮箱」与「密码」，但是真实密码框。
+        val cnHint = snapshot(0, hint = "请输入邮箱密码")
+        // 英文站：id / name 里的 login、account 是账号语境，但整串仍是密码框。
+        val loginId = snapshot(1, idEntry = "login_password")
+        val accountName = snapshot(2, htmlName = "account_pwd")
+
+        assertEquals(FieldRole.PASSWORD, AutofillFieldClassifier.classifyNode(cnHint))
+        assertEquals(FieldRole.PASSWORD, AutofillFieldClassifier.classifyNode(loginId))
+        assertEquals(FieldRole.PASSWORD, AutofillFieldClassifier.classifyNode(accountName))
+    }
+
+    // ---------- 36. 保存场景焦点在无关按钮上 ----------
+
+    @Test
+    fun `保存场景焦点在无关按钮上仍能解析凭据`() {
+        val nodes = listOf(
+            snapshot(0, autofillHints = listOf("emailAddress")),
+            snapshot(1, autofillHints = listOf("password")),
+            snapshot(2, hint = "登录", isFocused = true)
+        )
+
+        // 填充场景会被焦点门禁拦下。
+        assertTrue(AutofillFieldClassifier.parse(nodes).isEmpty)
+
+        // 保存场景（requireFocus = false）不受焦点影响。
+        val saved = AutofillFieldClassifier.parse(nodes, requireFocus = false)
+        assertIndex(0, saved.usernameIndex)
+        assertIndex(1, saved.passwordIndex)
+        assertTrue(saved.hasCredentials)
+    }
+
+    // ---------- 37. Chromium WebView htmlInfo 的 id / label ----------
+
+    @Test
+    fun `仅 WebView htmlId 的两步登录用户名框判用户名`() {
+        // 真机 Via 7.5.0：`idEntry` 恒为 null，HTML id 只在 htmlInfo.attributes 里。
+        // 解析层会把 attributes["id"] 兜底进 idEntry，这里模拟兜底后的快照。
+        val usernameOnly = snapshot(
+            index = 0,
+            idEntry = "user_email",
+            htmlTag = "input",
+            htmlInputType = "text",
+            isEditable = false
+        )
+
+        assertEquals(FieldRole.USERNAME, AutofillFieldClassifier.classifyNode(usernameOnly))
+
+        // 两步登录第 1 步：整页无密码框，仍必须识别出用户名框。
+        val result = AutofillFieldClassifier.parse(listOf(usernameOnly))
+        assertIndex(0, result.usernameIndex)
+        assertNull(result.passwordIndex)
+        assertEquals(FieldRole.IGNORE, result.focusedRole)
+        assertTrue(result.hasCredentials)
+        assertFalse(result.isEmpty)
+    }
+
+    @Test
+    fun `仅 WebView htmlLabel 的用户名框判用户名且提示去重拼接`() {
+        // 解析层把 attributes["label"] 并入 hint 后，只剩「邮箱」这一条线索。
+        val usernameOnly = snapshot(
+            index = 0,
+            hint = "邮箱",
+            htmlTag = "input",
+            htmlInputType = "text",
+            isEditable = false
+        )
+
+        assertEquals(FieldRole.USERNAME, AutofillFieldClassifier.classifyNode(usernameOnly))
+
+        val result = AutofillFieldClassifier.parse(listOf(usernameOnly))
+        assertIndex(0, result.usernameIndex)
+        assertNull(result.passwordIndex)
+        assertTrue(result.hasCredentials)
+
+        // 同一文案只保留一份，空串忽略，保序。
+        assertEquals(
+            "请输入邮箱 邮箱",
+            AssistStructureParser.mergeHtmlHint("请输入邮箱", "请输入邮箱", "邮箱")
+        )
+        assertEquals(
+            "请输入邮箱 邮箱",
+            AssistStructureParser.mergeHtmlHint("请输入邮箱", "", "  ", "邮箱")
+        )
+        assertNull(AssistStructureParser.mergeHtmlHint(null, "", "   "))
+    }
+
     // ---------- helper ----------
 
     private fun assertIndex(expected: Int, actual: Int?) {

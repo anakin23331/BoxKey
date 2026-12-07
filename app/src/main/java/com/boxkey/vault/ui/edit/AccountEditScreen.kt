@@ -68,6 +68,7 @@ import com.boxkey.vault.ui.components.BkSectionLabel
 import com.boxkey.vault.ui.components.GroupSelector
 import com.boxkey.vault.ui.components.PasswordGeneratorSheet
 import com.boxkey.vault.ui.components.TagChipsEditor
+import com.boxkey.vault.ui.theme.BkAdaptiveDialog
 import com.boxkey.vault.ui.theme.BkTheme
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.vault.VaultSession
@@ -119,11 +120,12 @@ fun AccountEditScreen(vault: VaultSession, accountId: Long?, nav: NavController)
         errorBorderColor = c.danger
     )
 
+    val scaffoldBg = if (BkTheme.isMarathon) androidx.compose.ui.graphics.Color.Transparent else c.background
     Scaffold(
-        containerColor = c.background,
+        containerColor = scaffoldBg,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 title = {
                     Text(
                         if (accountId == null) "新建账号" else "编辑账号",
@@ -456,20 +458,21 @@ internal fun DiscardChangesDialog(
     onKeepEditing: () -> Unit
 ) {
     val c = BkTheme.colors
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = onKeepEditing,
-        containerColor = c.surface,
-        title = { Text("放弃未保存的更改？", fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-        text = { Text("当前编辑的内容尚未保存，离开后将丢失。", color = c.textSecondary) },
-        confirmButton = {
-            TextButton(onClick = onDiscard) {
-                Text("放弃", color = c.danger, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onKeepEditing) {
-                Text("继续编辑", color = c.textSecondary)
-            }
-        }
-    )
+        title = "放弃未保存的更改？",
+        code = "EDIT // UNSAVED",
+        danger = true,
+        confirmText = "放弃",
+        onConfirm = onDiscard,
+        dismissText = "继续编辑",
+        onDismissClick = onKeepEditing
+    ) {
+        Text(
+            "当前编辑的内容尚未保存，离开后将丢失。",
+            color = c.textSecondary,
+            fontSize = 13.5.sp,
+            lineHeight = 20.sp
+        )
+    }
 }

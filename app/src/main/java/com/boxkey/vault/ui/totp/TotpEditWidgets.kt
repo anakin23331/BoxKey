@@ -76,6 +76,7 @@ import com.boxkey.vault.ui.components.BkGroupDivider
 import com.boxkey.vault.ui.components.BkSectionLabel
 import com.boxkey.vault.ui.components.BkSecondaryButton
 import com.boxkey.vault.ui.copyToClipboard
+import com.boxkey.vault.ui.theme.BkAdaptiveDialog
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
 import com.boxkey.vault.ui.theme.tactileClickable
@@ -232,78 +233,69 @@ internal fun RecoveryCodesSection(
     }
 
     if (importOpen) {
-        AlertDialog(
+        BkAdaptiveDialog(
             onDismissRequest = { importOpen = false },
-            containerColor = c.surface,
-            title = { Text("批量导入恢复码", fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "支持多行粘贴，序号会被自动去除；重复的恢复码不会重复添加。",
-                        fontSize = 12.5.sp,
-                        color = c.textSecondary
-                    )
-                    OutlinedTextField(
-                        value = importText,
-                        onValueChange = { importText = it },
-                        placeholder = {
-                            Text(
-                                text = "每行一条，或用逗号/空格分隔，自动去除序号",
-                                fontSize = 13.sp,
-                                color = c.textTertiary
-                            )
-                        },
-                        minLines = 4,
-                        maxLines = 8,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = fieldColors,
-                        // 一次性恢复码等同凭据：Password 键盘语义 + 关闭自动纠错，避免被输入法缓存
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+            title = "批量导入恢复码",
+            code = "2FA // RECOVERY_IMPORT",
+            confirmText = "导入",
+            onConfirm = {
+                onImport(importText)
+                importText = ""
+                importOpen = false
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    onImport(importText)
-                    importText = ""
-                    importOpen = false
-                }) {
-                    Text("导入", color = c.accent, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton({ importOpen = false }) { Text("取消", color = c.textSecondary) }
+            dismissText = "取消"
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "支持多行粘贴，序号会被自动去除；重复的恢复码不会重复添加。",
+                    fontSize = 12.5.sp,
+                    color = c.textSecondary
+                )
+                OutlinedTextField(
+                    value = importText,
+                    onValueChange = { importText = it },
+                    placeholder = {
+                        Text(
+                            text = "每行一条，或用逗号/空格分隔，自动去除序号",
+                            fontSize = 13.sp,
+                            color = c.textTertiary
+                        )
+                    },
+                    minLines = 4,
+                    maxLines = 8,
+                    shape = RoundedCornerShape(if (BkTheme.isMarathon) 0.dp else 12.dp),
+                    colors = fieldColors,
+                    // 一次性恢复码等同凭据：Password 键盘语义 + 关闭自动纠错，避免被输入法缓存
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        autoCorrectEnabled = false
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-        )
+        }
     }
 
     if (confirmClear) {
-        AlertDialog(
+        BkAdaptiveDialog(
             onDismissRequest = { confirmClear = false },
-            containerColor = c.surface,
-            title = { Text("清空全部恢复码？", fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-            text = {
-                Text(
-                    text = "将移除当前条目的 ${codes.size} 条备用恢复码，保存前仍可放弃更改。",
-                    color = c.textSecondary
-                )
+            title = "清空全部恢复码？",
+            code = "2FA // PURGE_RECOVERY",
+            danger = true,
+            confirmText = "清空",
+            onConfirm = {
+                confirmClear = false
+                onClear()
             },
-            confirmButton = {
-                TextButton({
-                    confirmClear = false
-                    onClear()
-                }) {
-                    Text("清空", color = c.danger, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton({ confirmClear = false }) { Text("取消", color = c.textSecondary) }
-            }
-        )
+            dismissText = "取消"
+        ) {
+            Text(
+                text = "将移除当前条目的 ${codes.size} 条备用恢复码，保存前仍可放弃更改。",
+                color = c.textSecondary,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp
+            )
+        }
     }
 }
 

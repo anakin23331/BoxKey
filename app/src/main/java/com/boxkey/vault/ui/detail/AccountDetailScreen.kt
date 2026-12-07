@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -119,8 +120,20 @@ import com.boxkey.vault.ui.components.BkSectionLabel
 import com.boxkey.vault.ui.components.GroupPill
 import com.boxkey.vault.ui.components.PillStyle
 import com.boxkey.vault.ui.components.TagPill
+import com.boxkey.vault.ui.theme.BkAdaptiveBottomSheet
+import com.boxkey.vault.ui.theme.BkAdaptiveDialog
+import com.boxkey.vault.ui.theme.BkAdaptiveSnackbarHost
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.BurstVariant
+import com.boxkey.vault.ui.theme.MarathonCardStrip
+import com.boxkey.vault.ui.theme.MarathonKeycap
+import com.boxkey.vault.ui.theme.MarathonListItemRow
+import com.boxkey.vault.ui.theme.MarathonReveal
+import com.boxkey.vault.ui.theme.MarathonRevealMode
+import com.boxkey.vault.ui.theme.MarathonScrambleText
+import com.boxkey.vault.ui.theme.MarathonSplitBadge
+import com.boxkey.vault.ui.theme.MarathonVaultCard
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.util.PinyinSearch
 import com.boxkey.vault.util.UrlUtils
@@ -213,12 +226,14 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
     }
 
     val d = ui.data
+    val isMarathon = BkTheme.isMarathon
+    val scaffoldBg = if (isMarathon) androidx.compose.ui.graphics.Color.Transparent else c.background
     Scaffold(
-        containerColor = c.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = scaffoldBg,
+        snackbarHost = { BkAdaptiveSnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 title = { },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
@@ -235,47 +250,62 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
                     if (d != null) {
                         val hasSiblings = ui.siblings.size >= 2
                         Box {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = c.surfaceMuted,
-                                modifier = Modifier.tactileClickable(pressedScale = 0.94f, haptic = true) {
-                                    if (hasSiblings) {
-                                        showExportMenu = true
-                                    } else {
-                                        vm.requestCsvExport(listOf(d.entry.id))
+                            if (isMarathon) {
+                                MarathonKeycap(
+                                    label = if (hasSiblings) "CSV ▾" else "CSV",
+                                    onClick = {
+                                        if (hasSiblings) {
+                                            showExportMenu = true
+                                        } else {
+                                            vm.requestCsvExport(listOf(d.entry.id))
+                                        }
                                     }
-                                }
-                            ) {
-                                Row(
-                                    Modifier.padding(
-                                        start = 11.dp,
-                                        end = if (hasSiblings) 7.dp else 11.dp,
-                                        top = 7.dp,
-                                        bottom = 7.dp
-                                    ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                )
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = c.surfaceMuted,
+                                    modifier = Modifier.tactileClickable(pressedScale = 0.94f, haptic = true) {
+                                        if (hasSiblings) {
+                                            showExportMenu = true
+                                        } else {
+                                            vm.requestCsvExport(listOf(d.entry.id))
+                                        }
+                                    }
                                 ) {
-                                    Text(
-                                        text = "导出 CSV",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = c.textPrimary
-                                    )
-                                    if (hasSiblings) {
-                                        Icon(
-                                            imageVector = Icons.Filled.KeyboardArrowDown,
-                                            contentDescription = "展开导出选项",
-                                            tint = c.textSecondary,
-                                            modifier = Modifier.size(16.dp)
+                                    Row(
+                                        Modifier.padding(
+                                            start = 11.dp,
+                                            end = if (hasSiblings) 7.dp else 11.dp,
+                                            top = 7.dp,
+                                            bottom = 7.dp
+                                        ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "导出 CSV",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = c.textPrimary
                                         )
+                                        if (hasSiblings) {
+                                            Icon(
+                                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                                contentDescription = "展开导出选项",
+                                                tint = c.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
                             DropdownMenu(
                                 expanded = showExportMenu,
                                 onDismissRequest = { showExportMenu = false },
-                                containerColor = c.surface
+                                containerColor = c.surface,
+                                shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
+                                border = if (isMarathon) BorderStroke(1.dp, c.borderStrong) else null
                             ) {
                                 val currentIdentifier = AccountPlatformGrouper.accountIdentifier(d.entry)
                                     .ifBlank { d.entry.title }
@@ -328,22 +358,32 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
                         }
                         Spacer(Modifier.width(6.dp))
                     }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = c.accentSoft,
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .tactileClickable(pressedScale = 0.94f) {
-                                nav.navigate("account/edit?accountId=$activeAccountId")
-                            }
-                    ) {
-                        Text(
-                            "编辑",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.accent,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                        )
+                    if (isMarathon) {
+                        Box(Modifier.padding(end = 12.dp)) {
+                            MarathonKeycap(
+                                label = "编辑",
+                                highlighted = true,
+                                onClick = { nav.navigate("account/edit?accountId=$activeAccountId") }
+                            )
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = c.accentSoft,
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .tactileClickable(pressedScale = 0.94f) {
+                                    nav.navigate("account/edit?accountId=$activeAccountId")
+                                }
+                        ) {
+                            Text(
+                                "编辑",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.accent,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
             )
@@ -363,28 +403,66 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // 英雄区
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BkAvatar(d.entry.title, size = 56.dp, pinned = d.entry.pinned)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            d.entry.title,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.4).sp,
-                            color = c.textPrimary
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            d.entry.username.ifBlank { "账号条目" },
-                            fontSize = 13.sp,
-                            color = c.textSecondary
-                        )
+                if (isMarathon) {
+                    MarathonReveal(mode = MarathonRevealMode.WIPE, replayKey = activeAccountId) {
+                        MarathonVaultCard(
+                            strip = if (d.entry.pinned) MarathonCardStrip.VOLT else MarathonCardStrip.WHITE,
+                            active = d.entry.pinned,
+                            code = if (d.entry.pinned) "ACC // PINNED_RECORD" else "ACC // VAULT_RECORD",
+                            badge = { MarathonSplitBadge(label = "VAULT", pixelGlyphSeed = 0) },
+                            bodyPadding = 14.dp
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BkAvatar(d.entry.title, size = 50.dp, pinned = d.entry.pinned)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    MarathonScrambleText(
+                                        text = d.entry.title,
+                                        replayKey = activeAccountId,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = c.textPrimary
+                                    )
+                                    val subHero = d.entry.username.takeIf { it.isNotBlank() } ?: d.entry.email.orEmpty()
+                                    if (subHero.isNotBlank()) {
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            text = subHero,
+                                            fontSize = 12.sp,
+                                            fontFamily = c.monoFamily,
+                                            color = c.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BkAvatar(d.entry.title, size = 56.dp, pinned = d.entry.pinned)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                d.entry.title,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.4).sp,
+                                color = c.textPrimary
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                d.entry.username.ifBlank { "账号条目" },
+                                fontSize = 13.sp,
+                                color = c.textSecondary
+                            )
+                        }
                     }
                 }
 
@@ -642,20 +720,22 @@ fun AccountDetailScreen(vault: VaultSession, accountId: Long, nav: NavController
     }
 
     if (confirmDelete && d != null) {
-        AlertDialog(
+        BkAdaptiveDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = c.surface,
-            title = { Text("移入回收站？", fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-            text = { Text("「${d.entry.title}」将移入回收站保留 30 天，到期后自动彻底清除。", color = c.textSecondary) },
-            confirmButton = {
-                TextButton({ vm.delete(); confirmDelete = false }) {
-                    Text("移入回收站", color = c.danger, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton({ confirmDelete = false }) { Text("取消", color = c.textSecondary) }
-            }
-        )
+            title = "移入回收站？",
+            code = "VAULT // TRASH",
+            danger = true,
+            confirmText = "移入回收站",
+            onConfirm = { vm.delete(); confirmDelete = false },
+            dismissText = "取消"
+        ) {
+            Text(
+                "「${d.entry.title}」将移入回收站保留 30 天，到期后自动彻底清除。",
+                color = c.textSecondary,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp
+            )
+        }
     }
 }
 
@@ -674,6 +754,7 @@ private fun SiblingAccountSwitcherBar(
     onOpenPicker: () -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val haptics = LocalHapticFeedback.current
     val rowState = rememberLazyListState()
 
@@ -693,35 +774,46 @@ private fun SiblingAccountSwitcherBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "同平台账号（${siblings.size}）",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = c.textSecondary,
+                text = if (isMarathon) "SIBLINGS // ${siblings.size}" else "同平台账号（${siblings.size}）",
+                fontSize = if (isMarathon) 11.sp else 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = if (isMarathon) c.monoFamily else null,
+                letterSpacing = if (isMarathon) 0.8.sp else 0.sp,
+                color = if (isMarathon) c.accent else c.textSecondary,
                 modifier = Modifier.weight(1f)
             )
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(c.accentSoft)
-                    .tactileClickable(pressedScale = 0.94f, haptic = true, onClick = onOpenPicker)
-                    .padding(horizontal = 10.dp, vertical = 4.5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = null,
-                    tint = c.accent,
-                    modifier = Modifier.size(13.dp)
+            if (isMarathon) {
+                MarathonKeycap(
+                    label = "搜索 / 全部",
+                    highlighted = true,
+                    onClick = onOpenPicker
                 )
-                Text(
-                    text = "搜索 / 全部",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.accent
-                )
+            } else {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(c.accentSoft)
+                        .tactileClickable(pressedScale = 0.94f, haptic = true, onClick = onOpenPicker)
+                        .padding(horizontal = 10.dp, vertical = 4.5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = c.accent,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "搜索 / 全部",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.accent
+                    )
+                }
             }
         }
+        val chipShape = RoundedCornerShape(if (isMarathon) 0.dp else 999.dp)
         LazyRow(
             state = rowState,
             modifier = Modifier.fillMaxWidth(),
@@ -746,9 +838,9 @@ private fun SiblingAccountSwitcherBar(
                 )
                 Row(
                     Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(chipShape)
                         .background(bg)
-                        .border(0.75.dp, stroke, RoundedCornerShape(999.dp))
+                        .border(if (isMarathon) 1.dp else 0.75.dp, stroke, chipShape)
                         .tactileClickable(pressedScale = 0.94f) {
                             if (!selected) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -763,14 +855,15 @@ private fun SiblingAccountSwitcherBar(
                         Box(
                             Modifier
                                 .size(5.5.dp)
-                                .clip(CircleShape)
+                                .clip(if (isMarathon) RoundedCornerShape(0.dp) else CircleShape)
                                 .background(if (selected) c.onAccent.copy(alpha = 0.9f) else c.gold)
                         )
                     }
                     Text(
                         text = sibling.chipLabel,
                         fontSize = 12.5.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = if (isMarathon) c.monoFamily else null,
                         color = fg,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -825,58 +918,65 @@ private fun SiblingAccountPickerSheet(
         }
     }
 
-    ModalBottomSheet(
+    val isMarathon = BkTheme.isMarathon
+    val subtitleText = if (query.isBlank()) {
+        "共 ${siblings.size} 个账号 · 可下拉滚动或搜索筛选"
+    } else {
+        "找到 ${filtered.size} / ${siblings.size} 个匹配账号"
+    }
+
+    BkAdaptiveBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = c.surface
+        title = "切换同平台账号",
+        code = "VAULT // SIBLINGS",
+        subtitle = subtitleText,
+        sheetState = sheetState
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .navigationBarsPadding()
         ) {
-            // 顶部标题与关闭按钮
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 16.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "切换同平台账号",
-                        fontSize = 17.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
-                        color = c.textPrimary
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = if (query.isBlank()) {
-                            "共 ${siblings.size} 个账号 · 可下拉滚动或搜索筛选"
-                        } else {
-                            "找到 ${filtered.size} / ${siblings.size} 个匹配账号"
-                        },
-                        fontSize = 12.sp,
-                        color = c.textTertiary
-                    )
-                }
-                Box(
+            if (!isMarathon) {
+                Row(
                     Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(c.surfaceMuted)
-                        .tactileClickable(pressedScale = 0.9f, onClick = onDismiss),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 16.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "关闭",
-                        tint = c.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "切换同平台账号",
+                            fontSize = 17.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp,
+                            color = c.textPrimary
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = subtitleText,
+                            fontSize = 12.sp,
+                            color = c.textTertiary
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(c.surfaceMuted)
+                            .tactileClickable(pressedScale = 0.9f, onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "关闭",
+                            tint = c.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
+            } else {
+                Spacer(Modifier.height(8.dp))
             }
 
             // 实时拼音搜索框
@@ -904,19 +1004,23 @@ private fun SiblingAccountPickerSheet(
                         fontSize = 13.5.sp,
                         color = c.textSecondary
                     )
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(c.accentSoft)
-                            .tactileClickable(pressedScale = 0.94f) { query = "" }
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "清空搜索",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.accent
-                        )
+                    if (isMarathon) {
+                        MarathonKeycap(label = "清空搜索", highlighted = true, onClick = { query = "" })
+                    } else {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(c.accentSoft)
+                                .tactileClickable(pressedScale = 0.94f) { query = "" }
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "清空搜索",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.accent
+                            )
+                        }
                     }
                 }
             } else {
@@ -950,69 +1054,121 @@ private fun SiblingAccountPickerSheet(
                             }
                         }
 
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) c.accentSoft else c.surfaceMuted.copy(alpha = 0.55f))
-                                .border(
-                                    width = if (selected) 1.dp else 0.5.dp,
-                                    color = if (selected) c.accent.copy(alpha = 0.45f) else c.border,
-                                    shape = RoundedCornerShape(12.dp)
+                        if (isMarathon) {
+                            MarathonListItemRow(
+                                selected = selected,
+                                onClick = { onSelect(e.id) },
+                                burstVariant = BurstVariant.RETICLE,
+                                modifier = Modifier.border(
+                                    1.dp,
+                                    if (selected) c.accent.copy(alpha = 0.65f) else c.border
                                 )
-                                .tactileClickable(pressedScale = 0.985f) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelect(e.id)
-                                }
-                                .padding(horizontal = 13.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+                            ) {
                                 Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 13.dp, vertical = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    if (e.pinned) {
-                                        Box(
-                                            Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(c.gold)
-                                        )
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            if (e.pinned) {
+                                                Box(Modifier.size(6.dp).background(c.gold))
+                                            }
+                                            Text(
+                                                text = sibling.chipLabel,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (selected) c.accent else c.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (subInfo.isNotEmpty()) {
+                                            Text(
+                                                text = subInfo,
+                                                fontSize = 11.5.sp,
+                                                fontFamily = c.monoFamily,
+                                                color = c.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
-                                    Text(
-                                        text = sibling.chipLabel,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) c.accent else c.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (subInfo.isNotEmpty()) {
-                                    Text(
-                                        text = subInfo,
-                                        fontSize = 12.sp,
-                                        color = c.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    if (selected) {
+                                        BkPill(text = "当前", style = PillStyle.BRAND, withDot = false)
+                                    }
                                 }
                             }
-
-                            if (selected) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    BkPill(text = "当前", style = PillStyle.BRAND, withDot = false)
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = "当前选中",
-                                        tint = c.accent,
-                                        modifier = Modifier.size(16.dp)
+                        } else {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) c.accentSoft else c.surfaceMuted.copy(alpha = 0.55f))
+                                    .border(
+                                        width = if (selected) 1.dp else 0.5.dp,
+                                        color = if (selected) c.accent.copy(alpha = 0.45f) else c.border,
+                                        shape = RoundedCornerShape(12.dp)
                                     )
+                                    .tactileClickable(pressedScale = 0.985f) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(e.id)
+                                    }
+                                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (e.pinned) {
+                                            Box(
+                                                Modifier
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(c.gold)
+                                            )
+                                        }
+                                        Text(
+                                            text = sibling.chipLabel,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (selected) c.accent else c.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (subInfo.isNotEmpty()) {
+                                        Text(
+                                            text = subInfo,
+                                            fontSize = 12.sp,
+                                            color = c.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                if (selected) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        BkPill(text = "当前", style = PillStyle.BRAND, withDot = false)
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = "当前选中",
+                                            tint = c.accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1433,27 +1589,24 @@ private fun PasswordHistoryCard(
     }
 
     if (confirmClear) {
-        AlertDialog(
+        BkAdaptiveDialog(
             onDismissRequest = { confirmClear = false },
-            containerColor = c.surface,
-            title = { Text("清空全部历史密码？", fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-            text = {
-                Text(
-                    "将删除该账号的全部历史密码记录（共 ${sorted.size} 条），此操作不可撤销。",
-                    color = c.textSecondary
-                )
+            title = "清空全部历史密码？",
+            code = "VAULT // PURGE_HIST",
+            danger = true,
+            confirmText = "清空",
+            onConfirm = {
+                confirmClear = false
+                onClearAll()
             },
-            confirmButton = {
-                TextButton({
-                    confirmClear = false
-                    onClearAll()
-                }) {
-                    Text("清空", color = c.danger, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton({ confirmClear = false }) { Text("取消", color = c.textSecondary) }
-            }
-        )
+            dismissText = "取消"
+        ) {
+            Text(
+                "将删除该账号的全部历史密码记录（共 ${sorted.size} 条），此操作不可撤销。",
+                color = c.textSecondary,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp
+            )
+        }
     }
 }

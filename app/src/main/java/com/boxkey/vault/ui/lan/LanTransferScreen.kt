@@ -28,7 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -69,9 +68,16 @@ import com.boxkey.vault.ui.components.BkPrimaryButton
 import com.boxkey.vault.ui.components.BkQrGlyph
 import com.boxkey.vault.ui.components.BkSecondaryButton
 import com.boxkey.vault.ui.components.BkSectionLabel
+import com.boxkey.vault.ui.components.BkSwitch
 import com.boxkey.vault.ui.components.PillStyle
 import com.boxkey.vault.ui.copyToClipboard
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.MarathonMicroMatrix
+import com.boxkey.vault.ui.theme.MarathonReticleFrame
+import com.boxkey.vault.ui.theme.MarathonScanSweepBox
+import com.boxkey.vault.ui.theme.MicroMatrixShape
+import com.boxkey.vault.ui.theme.MicroMatrixVariant
+import com.boxkey.vault.ui.theme.ScanDirection
 import com.boxkey.vault.vault.VaultSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -96,6 +102,7 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
     val server = app.container.lanTransferServer
     val state by server.state.collectAsState()
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val activity = context.findMainActivity()
 
     // 传密期间保持屏幕常亮：熄屏会切断浏览器端长连接，配对码也来不及输入。
@@ -146,10 +153,12 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
     }
 
     Scaffold(
-        containerColor = c.background,
+        containerColor = if (isMarathon) Color.Transparent else c.background,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (isMarathon) Color.Transparent else c.background
+                ),
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(
@@ -169,12 +178,40 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                     )
                 },
                 actions = {
-                    BkPill(
-                        text = stringResource(
-                            if (state.running) R.string.lan_status_running else R.string.lan_status_stopped
-                        ),
-                        style = if (state.running) PillStyle.OK else PillStyle.MUT
-                    )
+                    if (isMarathon) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            modifier = Modifier
+                                .background(if (state.running) c.okSoft else c.surfaceElevated)
+                                .border(1.dp, if (state.running) c.ok else c.borderStrong)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            MarathonMicroMatrix(
+                                variant = MicroMatrixVariant.BEACON_2X4,
+                                size = 10.dp,
+                                color = if (state.running) c.ok else c.textTertiary,
+                                shape = MicroMatrixShape.SQUARE,
+                                progress = if (state.running) null else 0f
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (state.running) R.string.lan_status_running else R.string.lan_status_stopped
+                                ),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = c.monoFamily,
+                                color = if (state.running) c.ok else c.textSecondary
+                            )
+                        }
+                    } else {
+                        BkPill(
+                            text = stringResource(
+                                if (state.running) R.string.lan_status_running else R.string.lan_status_stopped
+                            ),
+                            style = if (state.running) PillStyle.OK else PillStyle.MUT
+                        )
+                    }
                     Spacer(Modifier.width(12.dp))
                 }
             )
@@ -211,6 +248,15 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (isMarathon) {
+                                MarathonMicroMatrix(
+                                    variant = MicroMatrixVariant.EQUALIZER,
+                                    size = 14.dp,
+                                    color = c.ok,
+                                    shape = MicroMatrixShape.SQUARE
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Text(
                                 stringResource(R.string.lan_address_label),
                                 fontSize = 12.5.sp,
@@ -243,45 +289,66 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                             )
                         }
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Color.White)
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val matrix = qrMatrix
-                                if (matrix == null) {
-                                    Box(
-                                        Modifier.size(200.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        CircularProgressIndicator(
-                                            Modifier.size(26.dp),
-                                            strokeWidth = 2.dp,
-                                            color = c.accent
-                                        )
-                                    }
-                                } else {
-                                    Canvas(Modifier.size(200.dp)) {
-                                        val count = matrix.size
-                                        if (count <= 0) return@Canvas
-                                        val cell = size.width / count
-                                        for (y in 0 until count) {
-                                            val top = y * cell
-                                            for (x in 0 until count) {
-                                                if (matrix.get(x, y)) {
-                                                    drawRect(
-                                                        color = Color.Black,
-                                                        topLeft = Offset(x * cell, top),
-                                                        // 宽高各加 0.5px，盖住相邻模块之间的抗锯齿白缝
-                                                        size = Size(cell + 0.5f, cell + 0.5f)
-                                                    )
+                            val qrContent: @Composable () -> Unit = {
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(if (isMarathon) 0.dp else 18.dp))
+                                        .background(Color.White)
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val matrix = qrMatrix
+                                    if (matrix == null) {
+                                        Box(
+                                            Modifier.size(200.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CircularProgressIndicator(
+                                                Modifier.size(26.dp),
+                                                strokeWidth = 2.dp,
+                                                color = c.accent
+                                            )
+                                        }
+                                    } else {
+                                        Canvas(Modifier.size(200.dp)) {
+                                            val count = matrix.size
+                                            if (count <= 0) return@Canvas
+                                            val cell = size.width / count
+                                            for (y in 0 until count) {
+                                                val top = y * cell
+                                                for (x in 0 until count) {
+                                                    if (matrix.get(x, y)) {
+                                                        drawRect(
+                                                            color = Color.Black,
+                                                            topLeft = Offset(x * cell, top),
+                                                            // 宽高各加 0.5px，盖住相邻模块之间的抗锯齿白缝
+                                                            size = Size(cell + 0.5f, cell + 0.5f)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
+                            }
+                            if (isMarathon) {
+                                MarathonReticleFrame(
+                                    active = true,
+                                    accentColor = c.accent,
+                                    hudCode = "LAN // CHACHA20",
+                                    backgroundColor = c.background
+                                ) {
+                                    MarathonScanSweepBox(
+                                        direction = ScanDirection.VERTICAL,
+                                        color = c.accent,
+                                        loop = true,
+                                        modifier = Modifier.padding(14.dp)
+                                    ) {
+                                        qrContent()
+                                    }
+                                }
+                            } else {
+                                qrContent()
                             }
                         }
                         Text(
@@ -398,7 +465,7 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
-                            Switch(
+                            BkSwitch(
                                 checked = state.allowPush,
                                 onCheckedChange = { server.setAllowPush(it) }
                             )
@@ -564,7 +631,7 @@ fun LanTransferScreen(vault: VaultSession, nav: NavController) {
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
-                            Switch(
+                            BkSwitch(
                                 checked = allowPush,
                                 onCheckedChange = { allowPush = it }
                             )

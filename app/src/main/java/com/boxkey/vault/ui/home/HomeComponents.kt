@@ -83,8 +83,17 @@ import com.boxkey.vault.ui.components.BkFilterPill
 import com.boxkey.vault.ui.components.BkGroupCard
 import com.boxkey.vault.ui.components.BkGroupDivider
 import com.boxkey.vault.ui.components.BkLanWorkbenchGlyph
+import com.boxkey.vault.ui.theme.BkAdaptiveBottomSheet
+import com.boxkey.vault.ui.theme.BkAdaptiveDialog
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.BurstVariant
+import com.boxkey.vault.ui.theme.MarathonCheckbox
+import com.boxkey.vault.ui.theme.MarathonMicroMatrix
+import com.boxkey.vault.ui.theme.MicroMatrixShape
+import com.boxkey.vault.ui.theme.MicroMatrixVariant
+import com.boxkey.vault.ui.theme.marathonClickBurst
+import com.boxkey.vault.ui.theme.rememberMarathonBurstState
 import com.boxkey.vault.ui.theme.tactileClickable
 
 /* ============ 枚举 → 本地化文案映射（不改动 SettingsStore / HomeViewModel 中的枚举定义） ============ */
@@ -115,15 +124,17 @@ internal fun TagSearchTrigger(
     onClear: () -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val active = activeTag != null
     val tagChipLabel = stringResource(R.string.home_tag_chip)
     val clearTagDescription = stringResource(R.string.home_cd_clear_tag)
+    val chipShape = RoundedCornerShape(if (isMarathon) 0.dp else 9.dp)
     Row(
         Modifier
             .padding(start = 4.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .clip(chipShape)
             .background(if (active) c.accentSoft else c.surfaceMuted)
-            .border(0.5.dp, if (active) c.accent.copy(alpha = 0.4f) else c.border, RoundedCornerShape(9.dp))
+            .border(if (isMarathon) 1.dp else 0.5.dp, if (active) c.accent.copy(alpha = 0.55f) else c.border, chipShape)
             .tactileClickable(pressedScale = 0.93f, haptic = true, onClick = onOpenSheet)
             .padding(start = 9.dp, end = if (active) 5.dp else 9.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -179,23 +190,39 @@ internal fun TagFilterSheet(
     val tagManageHint = stringResource(R.string.home_tag_manage_hint)
     val tagRenameTitle = stringResource(R.string.home_tag_rename_title)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
+    val isMarathon = BkTheme.isMarathon
+
+    BkAdaptiveBottomSheet(
+        onDismissRequest = onDismiss,
+        title = if (managing) tagManageTitle else tagFilterTitle,
+        code = if (managing) "VAULT // MANAGE_TAGS" else "VAULT // TAG_FILTER"
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 26.dp),
+                .padding(top = if (isMarathon) 14.dp else 0.dp, bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (managing) tagManageTitle else tagFilterTitle,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = c.textPrimary,
-                    modifier = Modifier.weight(1f)
-                )
+                if (!isMarathon) {
+                    Text(
+                        text = if (managing) tagManageTitle else tagFilterTitle,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    Text(
+                        text = "TAGS // ${tagEntities.size}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = c.monoFamily,
+                        color = c.textTertiary,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 if (!managing && selected != null) {
                     Text(
                         text = tagClearLabel,
@@ -203,7 +230,7 @@ internal fun TagFilterSheet(
                         fontWeight = FontWeight.SemiBold,
                         color = c.accent,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(if (isMarathon) 0.dp else 8.dp))
                             .tactileClickable(pressedScale = 0.92f) { onSelect(null) }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -213,9 +240,9 @@ internal fun TagFilterSheet(
                         text = if (managing) doneLabel else tagManageLabel,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = c.textSecondary,
+                        color = if (isMarathon) c.accent else c.textSecondary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(if (isMarathon) 0.dp else 8.dp))
                             .tactileClickable(pressedScale = 0.92f, haptic = true) { managing = !managing }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -318,35 +345,22 @@ internal fun TagFilterSheet(
     }
 
     deleteTarget?.let { t ->
-        AlertDialog(
+        BkAdaptiveDialog(
             onDismissRequest = { deleteTarget = null },
-            containerColor = c.surface,
-            title = {
-                Text(
-                    stringResource(R.string.home_tag_delete_title, t.name),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.textPrimary
-                )
-            },
-            text = {
-                Text(
-                    stringResource(R.string.home_tag_delete_desc),
-                    fontSize = 14.sp,
-                    color = c.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { onDelete(t.id, t.name); deleteTarget = null }) {
-                    Text(deleteLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.danger)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(cancelLabel, fontSize = 14.sp, color = c.textSecondary)
-                }
-            }
-        )
+            title = stringResource(R.string.home_tag_delete_title, t.name),
+            code = "VAULT // DEL_TAG",
+            danger = true,
+            confirmText = deleteLabel,
+            onConfirm = { onDelete(t.id, t.name); deleteTarget = null },
+            dismissText = cancelLabel
+        ) {
+            Text(
+                stringResource(R.string.home_tag_delete_desc),
+                fontSize = 13.5.sp,
+                color = c.textSecondary,
+                lineHeight = 20.sp
+            )
+        }
     }
 }
 
@@ -360,6 +374,7 @@ internal fun TagNameDialog(
     onConfirm: (String) -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     var name by remember { mutableStateOf(initial) }
     val trimmed = name.trim()
     val duplicated = trimmed.isNotEmpty() && trimmed in takenNames
@@ -369,57 +384,45 @@ internal fun TagNameDialog(
         if (canSave) onConfirm(trimmed)
     }
 
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
-        title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = {
-                        Text(
-                            stringResource(R.string.home_tag_name_placeholder),
-                            fontSize = 14.sp,
-                            color = c.textTertiary
-                        )
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = if (duplicated) c.danger else c.accent,
-                        unfocusedBorderColor = if (duplicated) c.danger else c.borderStrong
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (duplicated) {
+        title = title,
+        code = "VAULT // TAG_EDIT",
+        confirmText = confirmText,
+        onConfirm = { submit() },
+        confirmEnabled = canSave,
+        dismissText = stringResource(R.string.common_cancel)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                placeholder = {
                     Text(
-                        stringResource(R.string.home_tag_duplicate),
-                        fontSize = 12.sp,
-                        color = c.danger
+                        stringResource(R.string.home_tag_name_placeholder),
+                        fontSize = 14.sp,
+                        color = c.textTertiary
                     )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { submit() }, enabled = canSave) {
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = if (duplicated) c.danger else c.accent,
+                    unfocusedBorderColor = if (duplicated) c.danger else c.borderStrong
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (duplicated) {
                 Text(
-                    confirmText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (canSave) c.accent else c.textTertiary
+                    stringResource(R.string.home_tag_duplicate),
+                    fontSize = 12.sp,
+                    color = c.danger
                 )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_cancel), fontSize = 14.sp, color = c.textSecondary)
             }
         }
-    )
+    }
 }
 
 /* ============ 顶栏与分组工具下拉选择器 ============ */
@@ -432,12 +435,14 @@ internal fun TopActionIcon(
     tint: Color? = null
 ) {
     val c = BkTheme.colors
-    val shape = RoundedCornerShape(10.dp)
+    val isMarathon = BkTheme.isMarathon
+    val shape = RoundedCornerShape(if (isMarathon) 0.dp else 10.dp)
+    val burstState = rememberMarathonBurstState()
     Box(
         Modifier
             .size(34.dp)
             .then(
-                if (!c.isDark) Modifier.shadow(
+                if (!c.isDark && !isMarathon) Modifier.shadow(
                     elevation = 0.75.dp,
                     shape = shape,
                     ambientColor = Color(0x0F000000),
@@ -446,8 +451,12 @@ internal fun TopActionIcon(
             )
             .clip(shape)
             .background(c.surface)
-            .border(0.5.dp, c.border, shape)
-            .tactileClickable(pressedScale = 0.9f, haptic = true, onClick = onClick),
+            .border(if (isMarathon) 1.dp else 0.5.dp, if (isMarathon) c.borderStrong else c.border, shape)
+            .then(if (isMarathon) Modifier.marathonClickBurst(burstState, BurstVariant.RETICLE, tint ?: c.accent) else Modifier)
+            .tactileClickable(pressedScale = 0.9f, haptic = true) {
+                if (isMarathon) burstState.fire()
+                onClick()
+            },
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -469,7 +478,8 @@ internal fun TopActionIcon(
 @Composable
 internal fun LanWorkbenchTopButton(running: Boolean, onClick: () -> Unit) {
     val c = BkTheme.colors
-    val shape = RoundedCornerShape(10.dp)
+    val isMarathon = BkTheme.isMarathon
+    val shape = RoundedCornerShape(if (isMarathon) 0.dp else 10.dp)
     val label = stringResource(
         if (running) R.string.home_lan_running else R.string.home_lan_workbench
     )
@@ -479,7 +489,7 @@ internal fun LanWorkbenchTopButton(running: Boolean, onClick: () -> Unit) {
         label = "lanWorkbenchBg"
     )
     val stroke by animateColorAsState(
-        targetValue = if (running) c.ok.copy(alpha = 0.35f) else c.accent.copy(alpha = 0.28f),
+        targetValue = if (running) c.ok.copy(alpha = if (isMarathon) 0.75f else 0.35f) else c.accent.copy(alpha = if (isMarathon) 0.55f else 0.28f),
         animationSpec = tween(160),
         label = "lanWorkbenchStroke"
     )
@@ -492,7 +502,7 @@ internal fun LanWorkbenchTopButton(running: Boolean, onClick: () -> Unit) {
         Modifier
             .size(34.dp)
             .then(
-                if (!c.isDark) Modifier.shadow(
+                if (!c.isDark && !isMarathon) Modifier.shadow(
                     elevation = 0.75.dp,
                     shape = shape,
                     ambientColor = Color(0x0F000000),
@@ -501,7 +511,7 @@ internal fun LanWorkbenchTopButton(running: Boolean, onClick: () -> Unit) {
             )
             .clip(shape)
             .background(bg)
-            .border(0.75.dp, stroke, shape)
+            .border(if (isMarathon) 1.dp else 0.75.dp, stroke, shape)
             .semantics {
                 contentDescription = label
                 role = Role.Button
@@ -509,16 +519,27 @@ internal fun LanWorkbenchTopButton(running: Boolean, onClick: () -> Unit) {
             .tactileClickable(pressedScale = 0.9f, haptic = true, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        BkLanWorkbenchGlyph(tint = glyphTint, modifier = Modifier.size(16.5.dp))
-        if (running) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 4.dp)
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(c.ok)
+        if (isMarathon && running) {
+            // 局域网工作台运行态：嵌入 5×4 实时信号均衡器微点阵，一眼辨识在线链路
+            MarathonMicroMatrix(
+                variant = MicroMatrixVariant.EQUALIZER,
+                size = 14.dp,
+                color = c.ok,
+                shape = MicroMatrixShape.SQUARE,
+                speed = 1.0f
             )
+        } else {
+            BkLanWorkbenchGlyph(tint = glyphTint, modifier = Modifier.size(16.5.dp))
+            if (running) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 4.dp, end = 4.dp)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(c.ok)
+                )
+            }
         }
     }
 }
@@ -544,6 +565,7 @@ internal fun GroupToolbarDropdownButton(
     onToggleGroupSamePlatform: (() -> Unit)? = null
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val customSort = sortOrder != HomeSortOrder.RECENT_USED
     val highlighted = expanded || customSort
     val bg by animateColorAsState(
@@ -552,7 +574,7 @@ internal fun GroupToolbarDropdownButton(
         label = "groupToolsBg"
     )
     val stroke by animateColorAsState(
-        targetValue = if (highlighted) c.accent.copy(alpha = 0.45f) else c.borderStrong.copy(alpha = 0.8f),
+        targetValue = if (highlighted) c.accent.copy(alpha = if (isMarathon) 0.8f else 0.45f) else c.borderStrong.copy(alpha = 0.8f),
         animationSpec = tween(160),
         label = "groupToolsBorder"
     )
@@ -561,23 +583,24 @@ internal fun GroupToolbarDropdownButton(
         animationSpec = tween(160),
         label = "groupToolsTint"
     )
+    val btnShape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp)
 
     Box {
         Box(
             Modifier
                 .width(42.dp)
-                .height(38.dp)
+                .height(if (isMarathon) 36.dp else 38.dp)
                 .then(
-                    if (!c.isDark && !highlighted) Modifier.shadow(
+                    if (!c.isDark && !highlighted && !isMarathon) Modifier.shadow(
                         elevation = 0.75.dp,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = btnShape,
                         ambientColor = Color(0x0F000000),
                         spotColor = Color(0x12000000)
                     ) else Modifier
                 )
-                .clip(RoundedCornerShape(12.dp))
+                .clip(btnShape)
                 .background(bg)
-                .border(0.75.dp, stroke, RoundedCornerShape(12.dp))
+                .border(if (isMarathon) 1.dp else 0.75.dp, stroke, btnShape)
                 .tactileClickable(pressedScale = 0.92f, haptic = true, onClick = onToggle),
             contentAlignment = Alignment.Center
         ) {
@@ -586,9 +609,9 @@ internal fun GroupToolbarDropdownButton(
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 6.dp, end = 6.dp)
+                        .padding(top = 5.dp, end = 5.dp)
                         .size(5.5.dp)
-                        .clip(CircleShape)
+                        .then(if (isMarathon) Modifier else Modifier.clip(CircleShape))
                         .background(c.accent)
                 )
             }
@@ -598,11 +621,11 @@ internal fun GroupToolbarDropdownButton(
             expanded = expanded,
             onDismissRequest = onDismiss,
             offset = DpOffset(x = 0.dp, y = 6.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(if (isMarathon) 0.dp else 16.dp),
             containerColor = c.surface,
             tonalElevation = 0.dp,
-            shadowElevation = if (c.isDark) 4.dp else 10.dp,
-            border = BorderStroke(0.5.dp, c.border),
+            shadowElevation = if (c.isDark || isMarathon) 4.dp else 10.dp,
+            border = BorderStroke(if (isMarathon) 1.dp else 0.5.dp, if (isMarathon) c.borderStrong else c.border),
             modifier = Modifier.width(224.dp)
         ) {
             Text(
@@ -1009,6 +1032,10 @@ internal fun BatchSelectionBar(
 
 @Composable
 internal fun SelectionIndicator(selected: Boolean) {
+    if (BkTheme.isMarathon) {
+        MarathonCheckbox(checked = selected, size = 20.dp)
+        return
+    }
     val c = BkTheme.colors
     val fill by animateColorAsState(
         targetValue = if (selected) c.accent else Color.Transparent,

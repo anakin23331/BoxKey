@@ -83,8 +83,10 @@ import com.boxkey.vault.ui.components.BkQrGlyph
 import com.boxkey.vault.ui.components.BkSectionLabel
 import com.boxkey.vault.ui.components.GroupSelector
 import com.boxkey.vault.ui.edit.DiscardChangesDialog
+import com.boxkey.vault.ui.theme.BkAdaptiveDialog
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.MarathonKeycap
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.vault.VaultSession
 import kotlinx.coroutines.flow.first
@@ -154,27 +156,22 @@ fun TotpEditScreen(
     }
 
     if (confirmDelete) {
-        AlertDialog(
+        BkAdaptiveDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = c.surface,
-            title = { Text("移入回收站？", fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-            text = {
-                Text(
-                    "「${ui.issuer.ifBlank { "该条目" }}」将移入回收站保留 30 天，期间可随时恢复；平台上的两步验证不受影响。",
-                    color = c.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = false; vm.delete() }) {
-                    Text("移入回收站", color = c.danger, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text("取消", color = c.textSecondary)
-                }
-            }
-        )
+            title = "移入回收站？",
+            code = "2FA // TRASH",
+            danger = true,
+            confirmText = "移入回收站",
+            onConfirm = { confirmDelete = false; vm.delete() },
+            dismissText = "取消"
+        ) {
+            Text(
+                "「${ui.issuer.ifBlank { "该条目" }}」将移入回收站保留 30 天，期间可随时恢复；平台上的两步验证不受影响。",
+                color = c.textSecondary,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp
+            )
+        }
     }
 
     if (showDiscardDialog) {
@@ -209,11 +206,12 @@ fun TotpEditScreen(
         )
     }
 
+    val scaffoldBg = if (BkTheme.isMarathon) androidx.compose.ui.graphics.Color.Transparent else c.background
     Scaffold(
-        containerColor = c.background,
+        containerColor = scaffoldBg,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 title = {
                     Text(
                         if (isCreate) "添加 2FA" else "编辑 2FA",
@@ -244,20 +242,30 @@ fun TotpEditScreen(
                     if (!isCreate) {
                         BkPinButton(pinned = ui.pinned, onClick = vm::togglePin)
                     }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = c.accent,
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .tactileClickable(pressedScale = 0.94f, haptic = true) { vm.save() }
-                    ) {
-                        Text(
-                            "保存",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.onAccent,
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 7.dp)
-                        )
+                    if (BkTheme.isMarathon) {
+                        Box(Modifier.padding(end = 12.dp)) {
+                            MarathonKeycap(
+                                label = "保存",
+                                highlighted = true,
+                                onClick = { vm.save() }
+                            )
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = c.accent,
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .tactileClickable(pressedScale = 0.94f, haptic = true) { vm.save() }
+                        ) {
+                            Text(
+                                "保存",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.onAccent,
+                                modifier = Modifier.padding(horizontal = 15.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
             )

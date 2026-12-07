@@ -35,7 +35,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
@@ -58,7 +57,16 @@ import androidx.core.content.ContextCompat
 import com.boxkey.vault.BoxKeyApp
 import com.boxkey.vault.R
 import com.boxkey.vault.quickfill.QuickFillTileService
+import com.boxkey.vault.data.MarathonTheme
+import com.boxkey.vault.ui.components.BkSwitch
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.BurstVariant
+import com.boxkey.vault.ui.theme.MarathonCheckbox
+import com.boxkey.vault.ui.theme.MarathonListItemRow
+import com.boxkey.vault.ui.theme.MarathonReticlePlus
+import com.boxkey.vault.ui.theme.marathonClickBurst
+import com.boxkey.vault.ui.theme.marathonPaletteOf
+import com.boxkey.vault.ui.theme.rememberMarathonBurstState
 import com.boxkey.vault.ui.theme.tactileClickable
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -163,12 +171,13 @@ internal fun SecretField(
     supportingText: (@Composable () -> Unit)? = null
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
         singleLine = true,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
         colors = colors,
         isError = isError,
         supportingText = supportingText,
@@ -205,12 +214,14 @@ internal fun ImportModeOption(
     onClick: () -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
+    val shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) accent.copy(alpha = 0.07f) else Color.Transparent)
-            .border(1.dp, if (selected) accent else c.border, RoundedCornerShape(12.dp))
+            .clip(shape)
+            .background(if (selected) accent.copy(alpha = if (isMarathon) 0.14f else 0.07f) else Color.Transparent)
+            .border(1.dp, if (selected) accent else c.border, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -245,7 +256,9 @@ internal fun SheetOptionRow(
             color = if (selected) c.accent else c.textPrimary,
             modifier = Modifier.weight(1f)
         )
-        if (selected) {
+        if (BkTheme.isMarathon) {
+            MarathonCheckbox(checked = selected, size = 20.dp)
+        } else if (selected) {
             Box(
                 Modifier
                     .size(20.dp)
@@ -314,7 +327,7 @@ internal fun CsvToggleRow(
             modifier = Modifier.weight(1f)
         )
         Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        BkSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -393,9 +406,13 @@ internal fun requestAddQuickFillTile(
     }
 }
 
-/** 行尾「可进入」箭头：语义色统一，避免每个调用点重复三行 Icon。 */
+/** 行尾「可进入」箭头：语义色统一；Marathon 模式下升级为四角瞄准准星 `[ > ]`。 */
 @Composable
 internal fun ChevronRight() {
+    if (BkTheme.isMarathon) {
+        MarathonReticlePlus(symbol = ">", size = 22.dp)
+        return
+    }
     Icon(
         Icons.AutoMirrored.Filled.KeyboardArrowRight,
         contentDescription = null,
@@ -404,8 +421,7 @@ internal fun ChevronRight() {
 }
 
 /**
- * 三段式分段胶囊选择器：主题模式与界面语言共用同一套容器 / 选中抬升 / 字重与配色，
- * 保证两组设置在视觉上完全同构。
+ * 分段选择器：经典为柔和胶囊；Marathon 1:1 复刻 `.mui-segmented`（0dp 黑底轨 + 实心主色滑块）。
  */
 @Composable
 internal fun SegmentedPillRow(
@@ -414,41 +430,159 @@ internal fun SegmentedPillRow(
     onSelect: (Int) -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surfaceMuted)
+            .then(
+                if (isMarathon) {
+                    Modifier
+                        .background(c.background)
+                        .border(1.dp, c.border)
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(c.surfaceMuted)
+                }
+            )
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         labels.forEachIndexed { index, text ->
             val selected = index == selectedIndex
+            val burstState = rememberMarathonBurstState()
             Box(
                 Modifier
                     .weight(1f)
-                    .height(38.dp)
+                    .height(if (isMarathon) 36.dp else 38.dp)
                     .then(
-                        if (selected && !c.isDark) Modifier.shadow(
+                        if (!isMarathon && selected && !c.isDark) Modifier.shadow(
                             elevation = 2.dp,
                             shape = RoundedCornerShape(9.dp),
                             ambientColor = Color(0x12000000),
                             spotColor = Color(0x16000000)
                         ) else Modifier
                     )
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(if (isMarathon) 0.dp else 9.dp))
                     .background(
-                        if (selected) (if (c.isDark) c.surfaceElevated else c.surface) else Color.Transparent
+                        when {
+                            isMarathon && selected -> c.accent
+                            isMarathon -> Color.Transparent
+                            selected -> if (c.isDark) c.surfaceElevated else c.surface
+                            else -> Color.Transparent
+                        }
                     )
-                    .tactileClickable(pressedScale = 0.96f, haptic = true) { onSelect(index) },
+                    .then(
+                        if (isMarathon) {
+                            Modifier.marathonClickBurst(
+                                state = burstState,
+                                variant = BurstVariant.RETICLE,
+                                color = if (selected) c.onAccent else c.accent
+                            )
+                        } else Modifier
+                    )
+                    .tactileClickable(pressedScale = 0.96f, haptic = true) {
+                        if (isMarathon) burstState.fire()
+                        onSelect(index)
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = text,
-                    fontSize = 13.5.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) c.textPrimary else c.textSecondary
+                    fontSize = if (isMarathon) 12.5.sp else 13.5.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    letterSpacing = if (isMarathon) 0.4.sp else 0.sp,
+                    color = when {
+                        isMarathon && selected -> c.onAccent
+                        selected -> c.textPrimary
+                        else -> c.textSecondary
+                    }
                 )
+            }
+        }
+    }
+}
+
+/**
+ * 失落星船 Marathon 五套原版色板选择器（VOLT / ETHER / STANDBY / NUCAL / PAPER）：
+ * 紧凑两行色卡，仅呈现每套主题的真实暗底/纸白、主色与次色，无独立预览盒，点选即触发全局 290ms CRT 快门切换。
+ */
+@Composable
+internal fun MarathonPaletteSelector(
+    selected: MarathonTheme,
+    names: Map<MarathonTheme, String>,
+    onSelect: (MarathonTheme) -> Unit
+) {
+    val c = BkTheme.colors
+    val rows = listOf(
+        listOf(MarathonTheme.VOLT, MarathonTheme.ETHER, MarathonTheme.STANDBY),
+        listOf(MarathonTheme.ALARM, MarathonTheme.SPEC)
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { rowThemes ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowThemes.forEach { theme ->
+                    val pal = marathonPaletteOf(theme)
+                    val isSel = theme == selected
+                    val burstState = rememberMarathonBurstState()
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .background(pal.background)
+                            .border(
+                                width = if (isSel) 1.5.dp else 1.dp,
+                                color = if (isSel) c.accent else c.border
+                            )
+                            .marathonClickBurst(burstState, BurstVariant.SHARDS, pal.accent)
+                            .tactileClickable(pressedScale = 0.96f, haptic = true) {
+                                burstState.fire()
+                                onSelect(theme)
+                            }
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            // 3dp Vault 顶部主色条
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .background(pal.accent)
+                            )
+                            Column(
+                                Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = theme.code,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFamily = c.monoFamily,
+                                        letterSpacing = 0.7.sp,
+                                        color = pal.accent
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Box(Modifier.size(8.dp).background(pal.accent))
+                                        Box(Modifier.size(8.dp).background(pal.accentSecondary))
+                                    }
+                                }
+                                Text(
+                                    text = names[theme] ?: theme.code,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                    color = pal.textPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -466,6 +600,51 @@ internal fun SettingRow(
     trailing: @Composable () -> Unit = { ChevronRight() }
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
+    if (isMarathon) {
+        MarathonListItemRow(
+            onClick = onClick,
+            accentColor = iconTint ?: c.accent,
+            burstVariant = BurstVariant.RETICLE
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .background(iconBg ?: c.accentSoft)
+                        .border(1.dp, (iconTint ?: c.accent).copy(alpha = 0.5f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint ?: c.accent,
+                        modifier = Modifier.size(18.5.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = c.textPrimary)
+                    Spacer(Modifier.height(2.5.dp))
+                    Text(
+                        subtitle,
+                        fontSize = 11.5.sp,
+                        fontFamily = c.monoFamily,
+                        color = c.textSecondary,
+                        lineHeight = 16.sp
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                trailing()
+            }
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()

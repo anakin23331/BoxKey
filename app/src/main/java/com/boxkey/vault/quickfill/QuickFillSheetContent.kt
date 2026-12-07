@@ -557,26 +557,13 @@ internal fun QuickFillSearch(
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
-    fun touchAccount(entry: AccountEntry) {
-        app.container.appScope.launch { runCatching { vault.accounts.touch(entry.id) } }
-    }
-
-    fun touchTotp(entry: TotpEntry) {
-        app.container.appScope.launch { runCatching { vault.totps.touch(entry.id) } }
-    }
-
-    fun touchAi(config: AiConfigWithTags) {
-        app.container.appScope.launch { runCatching { vault.aiConfigs.touch(config.entry.id) } }
-    }
-
-    /** 行内接力条里的复制：不关页面，允许用户连续复制用户名 → 密码 → 2FA。 */
+    /** 行内接力条里的复制：不关页面，允许用户连续复制用户名 → 密码 → 2FA，且不改变列表原位置。 */
     fun copyUsername(entry: AccountEntry, close: Boolean) {
         if (entry.username.isBlank()) {
             toast(toastNoUsername)
             return
         }
         copyToClipboard(context, clipUsername, entry.username, sensitive = true)
-        touchAccount(entry)
         toast(toastCopiedUsername)
         if (close) onFinish()
     }
@@ -587,7 +574,6 @@ internal fun QuickFillSearch(
             return
         }
         copyToClipboard(context, clipPassword, entry.password, sensitive = true)
-        touchAccount(entry)
         toast(toastCopiedPassword)
         if (close) onFinish()
     }
@@ -611,7 +597,6 @@ internal fun QuickFillSearch(
             return
         }
         copyToClipboard(context, clipTotp, code.code, sensitive = true)
-        touchTotp(entry)
         toast(toastCopiedTotp)
         if (close) onFinish()
     }
@@ -622,7 +607,6 @@ internal fun QuickFillSearch(
             return
         }
         copyToClipboard(context, clipApiKey, key.apiKey, sensitive = true)
-        touchAi(config)
         toast(toastCopiedKey)
         onFinish()
     }
@@ -674,7 +658,6 @@ internal fun QuickFillSearch(
         } ?: false
 
         if (shown) {
-            touchAccount(entry)
             toast(
                 when {
                     hasUsername && entry.password.isNotEmpty() -> toastRelayPassword

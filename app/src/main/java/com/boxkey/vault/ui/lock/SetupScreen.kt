@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -60,8 +59,16 @@ import androidx.compose.ui.unit.sp
 import com.boxkey.vault.R
 import com.boxkey.vault.ui.components.BkGroupCard
 import com.boxkey.vault.ui.components.BkPrimaryButton
+import com.boxkey.vault.ui.components.BkSwitch
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.DotMatrixDensity
+import com.boxkey.vault.ui.theme.DotMatrixShape
+import com.boxkey.vault.ui.theme.DotMatrixTone
+import com.boxkey.vault.ui.theme.DotMatrixVariant
+import com.boxkey.vault.ui.theme.MarathonCrtViewport
+import com.boxkey.vault.ui.theme.MarathonDotMatrix
+import com.boxkey.vault.ui.theme.MarathonScrambleText
 
 /** 主密码最小长度，与 [LockViewModel] 的校验保持一致，仅用于界面提示文案。 */
 private const val MIN_PASSWORD_LENGTH = 8
@@ -70,6 +77,7 @@ private const val MIN_PASSWORD_LENGTH = 8
 @Composable
 fun SetupScreen(vm: LockViewModel) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val pw1 by vm.setupPw1.collectAsState()
     val pw2 by vm.setupPw2.collectAsState()
     val error by vm.setupError.collectAsState()
@@ -94,24 +102,59 @@ fun SetupScreen(vm: LockViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(44.dp))
-        Box(
-            Modifier
-                .size(68.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(c.accentSoft)
-                .border(0.75.dp, c.accent.copy(alpha = 0.22f), RoundedCornerShape(20.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.Lock, contentDescription = null, tint = c.accent, modifier = Modifier.size(28.dp))
+        if (isMarathon) {
+            // 建库完成度实时耦合 Boot-Mesh 点阵扫描进度（0% → 25% → 60% → 100% LOCK）
+            val setupProgress = when {
+                lenOk && matchOk -> 100f
+                lenOk -> 62f
+                pw1.isNotEmpty() -> 28f
+                else -> null
+            }
+            MarathonCrtViewport(
+                modifier = Modifier.size(width = 108.dp, height = 84.dp),
+                borderColor = if (lenOk && matchOk) c.ok else c.borderStrong
+            ) {
+                MarathonDotMatrix(
+                    variant = DotMatrixVariant.BOOT_MESH,
+                    width = 96.dp,
+                    height = 72.dp,
+                    tone = if (lenOk && matchOk) DotMatrixTone.SUCCESS else DotMatrixTone.PRIMARY,
+                    shape = DotMatrixShape.TRIANGLE,
+                    density = DotMatrixDensity.LOW,
+                    progress = setupProgress,
+                    speed = 0.9f
+                )
+            }
+        } else {
+            Box(
+                Modifier
+                    .size(68.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.accentSoft)
+                    .border(0.75.dp, c.accent.copy(alpha = 0.22f), RoundedCornerShape(20.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Lock, contentDescription = null, tint = c.accent, modifier = Modifier.size(28.dp))
+            }
         }
 
         Spacer(Modifier.height(18.dp))
-        Text(
-            stringResource(R.string.setup_welcome_title),
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            color = c.textPrimary
-        )
+        if (isMarathon) {
+            MarathonScrambleText(
+                text = stringResource(R.string.setup_welcome_title),
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = c.textPrimary
+            )
+        } else {
+            Text(
+                stringResource(R.string.setup_welcome_title),
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = c.textPrimary
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             stringResource(R.string.setup_welcome_subtitle),
@@ -148,7 +191,7 @@ fun SetupScreen(vm: LockViewModel) {
                             )
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = c.accent,
                         unfocusedBorderColor = c.borderStrong
@@ -179,7 +222,7 @@ fun SetupScreen(vm: LockViewModel) {
                             )
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = c.accent,
                         unfocusedBorderColor = c.borderStrong
@@ -232,7 +275,7 @@ fun SetupScreen(vm: LockViewModel) {
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                Switch(checked = useBio, onCheckedChange = vm::setUseBiometric, enabled = capable)
+                BkSwitch(checked = useBio, onCheckedChange = vm::setUseBiometric, enabled = capable)
             }
         }
 

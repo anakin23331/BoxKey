@@ -5,6 +5,11 @@ import android.content.Intent
 import android.os.Build
 import android.view.autofill.AutofillManager
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,10 +39,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,15 +68,25 @@ import androidx.navigation.NavController
 import com.boxkey.vault.BoxKeyApp
 import com.boxkey.vault.R
 import com.boxkey.vault.data.AppLanguage
+import com.boxkey.vault.data.MarathonTheme
 import com.boxkey.vault.data.ThemeMode
+import com.boxkey.vault.data.UiStyle
 import com.boxkey.vault.findMainActivity
 import com.boxkey.vault.quickfill.RelayCopyNotification
 import com.boxkey.vault.ui.components.BkGroupCard
 import com.boxkey.vault.ui.components.BkGroupDivider
 import com.boxkey.vault.ui.components.BkPill
 import com.boxkey.vault.ui.components.BkSectionLabel
+import com.boxkey.vault.ui.components.BkSwitch
 import com.boxkey.vault.ui.components.PillStyle
+import com.boxkey.vault.ui.theme.BkAdaptiveSnackbarHost
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.DotMatrixTone
+import com.boxkey.vault.ui.theme.DotMatrixVariant
+import com.boxkey.vault.ui.theme.MarathonMarquee
+import com.boxkey.vault.ui.theme.MarathonScrambleText
+import com.boxkey.vault.ui.theme.MarathonTopCrtEmblem
+import com.boxkey.vault.ui.theme.MarqueeVariant
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.vault.AutoBackupPolicy
 import com.boxkey.vault.vault.ExportDirKind
@@ -95,6 +110,8 @@ fun SettingsScreen(nav: NavController) {
     val vm: SettingsViewModel = viewModel()
     val timeout by vm.relockTimeoutSec.collectAsState()
     val themeMode by vm.themeMode.collectAsState()
+    val uiStyle by vm.uiStyle.collectAsState()
+    val marathonTheme by vm.marathonTheme.collectAsState()
     val appLanguage by vm.appLanguage.collectAsState()
     val groupSamePlatform by vm.groupSamePlatformAccounts.collectAsState()
     val allowScreenshot by vm.allowScreenshot.collectAsState()
@@ -130,6 +147,21 @@ fun SettingsScreen(nav: NavController) {
     val context = LocalContext.current
     val app = context.applicationContext as BoxKeyApp
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
+
+    val uiStyleLabels = UiStyle.entries.map { style ->
+        when (style) {
+            UiStyle.CLASSIC -> stringResource(R.string.settings_ui_style_classic)
+            UiStyle.MARATHON -> stringResource(R.string.settings_ui_style_marathon)
+        }
+    }
+    val marathonThemeNames = mapOf(
+        MarathonTheme.VOLT to stringResource(R.string.settings_marathon_volt),
+        MarathonTheme.ETHER to stringResource(R.string.settings_marathon_ether),
+        MarathonTheme.STANDBY to stringResource(R.string.settings_marathon_standby),
+        MarathonTheme.ALARM to stringResource(R.string.settings_marathon_alarm),
+        MarathonTheme.SPEC to stringResource(R.string.settings_marathon_spec),
+    )
 
     // 分段选择器文案在组合作用域一次性取好，lambda 里只做纯映射
     val themeLabels = ThemeMode.entries.map { mode ->
@@ -299,19 +331,42 @@ fun SettingsScreen(nav: NavController) {
     }
 
     Scaffold(
-        containerColor = c.background,
-        snackbarHost = { SnackbarHost(snackbar) },
+        containerColor = if (isMarathon) Color.Transparent else c.background,
+        snackbarHost = { BkAdaptiveSnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (isMarathon) Color.Transparent else c.background
+                ),
                 title = {
-                    Text(
-                        stringResource(R.string.settings_title),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.4).sp,
-                        color = c.textPrimary
-                    )
+                    if (isMarathon) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MarathonTopCrtEmblem(
+                                variant = DotMatrixVariant.NOTCHED,
+                                tone = DotMatrixTone.PRIMARY,
+                                size = 28.dp
+                            )
+                            MarathonScrambleText(
+                                text = stringResource(R.string.settings_title),
+                                replayKey = marathonTheme,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.6.sp,
+                                color = c.textPrimary
+                            )
+                        }
+                    } else {
+                        Text(
+                            stringResource(R.string.settings_title),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp,
+                            color = c.textPrimary
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
@@ -333,22 +388,70 @@ fun SettingsScreen(nav: NavController) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 外观（行内三段切换，所见即所得，无需二级弹窗）
+            if (isMarathon) {
+                MarathonMarquee(
+                    items = listOf(
+                        "BOXKEY // AES-256-GCM",
+                        "OFFLINE_VAULT",
+                        "MARATHON UESC-UI v2.0",
+                        "SIGNAL // ${marathonTheme.code}",
+                        "ZERO TELEMETRY"
+                    ),
+                    variant = MarqueeVariant.VOLT
+                )
+            }
+            // 外观（界面风格双配置 + 对应主题/星船 5 套色板 + 界面语言，所见即所得）
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 BkSectionLabel(stringResource(R.string.settings_section_appearance))
                 BkGroupCard {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            stringResource(R.string.settings_theme_mode),
+                            stringResource(R.string.settings_ui_style),
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = c.textPrimary
                         )
                         SegmentedPillRow(
-                            labels = themeLabels,
-                            selectedIndex = ThemeMode.entries.indexOf(themeMode),
-                            onSelect = { index -> vm.setThemeMode(ThemeMode.entries[index]) }
+                            labels = uiStyleLabels,
+                            selectedIndex = UiStyle.entries.indexOf(uiStyle),
+                            onSelect = { index -> vm.setUiStyle(UiStyle.entries[index]) }
                         )
+                        Spacer(Modifier.height(2.dp))
+                        AnimatedContent(
+                            targetState = uiStyle,
+                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                            label = "appearancePaletteMode"
+                        ) { activeStyle ->
+                            if (activeStyle == UiStyle.MARATHON) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        stringResource(R.string.settings_marathon_palette),
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = c.textPrimary
+                                    )
+                                    MarathonPaletteSelector(
+                                        selected = marathonTheme,
+                                        names = marathonThemeNames,
+                                        onSelect = vm::setMarathonTheme
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        stringResource(R.string.settings_theme_mode),
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = c.textPrimary
+                                    )
+                                    SegmentedPillRow(
+                                        labels = themeLabels,
+                                        selectedIndex = ThemeMode.entries.indexOf(themeMode),
+                                        onSelect = { index -> vm.setThemeMode(ThemeMode.entries[index]) }
+                                    )
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(2.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -384,7 +487,7 @@ fun SettingsScreen(nav: NavController) {
                         subtitle = stringResource(R.string.settings_group_same_platform_subtitle),
                         onClick = { vm.setGroupSamePlatformAccounts(!groupSamePlatform) }
                     ) {
-                        Switch(
+                        BkSwitch(
                             checked = groupSamePlatform,
                             onCheckedChange = vm::setGroupSamePlatformAccounts
                         )
@@ -456,7 +559,7 @@ fun SettingsScreen(nav: NavController) {
                             },
                             onClick = null
                         ) {
-                            Switch(
+                            BkSwitch(
                                 checked = biometricBound,
                                 onCheckedChange = { wantEnable ->
                                     if (wantEnable) activity?.let(vm::enableBiometric)
@@ -472,7 +575,7 @@ fun SettingsScreen(nav: NavController) {
                         subtitle = stringResource(R.string.settings_screenshot_guard_subtitle),
                         onClick = { vm.setAllowScreenshot(!allowScreenshot) }
                     ) {
-                        Switch(
+                        BkSwitch(
                             checked = !allowScreenshot,
                             onCheckedChange = { vm.setAllowScreenshot(!it) }
                         )
@@ -540,7 +643,7 @@ fun SettingsScreen(nav: NavController) {
                             iconBg = if (autofillEnabled) c.okSoft else c.accentSoft,
                             onClick = { vm.setAutofillSavePrompt(!autofillSavePrompt) }
                         ) {
-                            Switch(
+                            BkSwitch(
                                 checked = autofillSavePrompt,
                                 onCheckedChange = { vm.setAutofillSavePrompt(it) }
                             )
@@ -750,7 +853,7 @@ fun SettingsScreen(nav: NavController) {
                         iconBg = if (backupExcludeImages) c.okSoft else c.accentSoft,
                         onClick = { vm.setBackupExcludeImages(!backupExcludeImages) }
                     ) {
-                        Switch(
+                        BkSwitch(
                             checked = backupExcludeImages,
                             onCheckedChange = { vm.setBackupExcludeImages(it) }
                         )
@@ -778,7 +881,7 @@ fun SettingsScreen(nav: NavController) {
                         },
                         onClick = { vm.setAutoEnabled(!auto.autoEnabled) }
                     ) {
-                        Switch(checked = auto.autoEnabled, onCheckedChange = { vm.setAutoEnabled(it) })
+                        BkSwitch(checked = auto.autoEnabled, onCheckedChange = { vm.setAutoEnabled(it) })
                     }
                     BkGroupDivider(startIndent = 62.dp)
                     SettingRow(

@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,17 +50,18 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -77,6 +79,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,10 +89,56 @@ import androidx.compose.ui.unit.sp
 import com.boxkey.vault.R
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.BurstVariant
+import com.boxkey.vault.ui.theme.DotMatrixDensity
+import com.boxkey.vault.ui.theme.DotMatrixTone
+import com.boxkey.vault.ui.theme.DotMatrixVariant
+import com.boxkey.vault.ui.theme.MarathonActionSlab
+import com.boxkey.vault.ui.theme.MarathonCardStrip
+import com.boxkey.vault.ui.theme.MarathonCrtViewport
+import com.boxkey.vault.ui.theme.MarathonDotMatrix
+import com.boxkey.vault.ui.theme.MarathonHatchBar
+import com.boxkey.vault.ui.theme.MarathonMicroMatrix
+import com.boxkey.vault.ui.theme.MarathonScanSweepBox
+import com.boxkey.vault.ui.theme.MarathonSnapEasing
+import com.boxkey.vault.ui.theme.MarathonSplitBadge
+import com.boxkey.vault.ui.theme.MarathonSwitch
+import com.boxkey.vault.ui.theme.MarathonVaultCard
+import com.boxkey.vault.ui.theme.MicroMatrixShape
+import com.boxkey.vault.ui.theme.MicroMatrixVariant
+import com.boxkey.vault.ui.theme.ScanDirection
+import com.boxkey.vault.ui.theme.marathonClickBurst
+import com.boxkey.vault.ui.theme.rememberMarathonBurstState
 import com.boxkey.vault.ui.theme.tactileClickable
 import kotlinx.coroutines.delay
 
-/* ============ 1. 克制莫兰迪徽章头像 ============ */
+/* ============ 0. 双风格自适应开关 ============ */
+
+@Composable
+fun BkSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    if (BkTheme.isMarathon) {
+        MarathonSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled
+        )
+    } else {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled
+        )
+    }
+}
+
+/* ============ 1. 克制莫兰迪徽章头像 / Marathon 0dp 工业铭牌 ============ */
 
 private val AVATAR_LIGHT = listOf(
     Color(0xFFEAF0FF) to Color(0xFF2855C8),
@@ -125,6 +174,49 @@ fun BkAvatar(
     val c = BkTheme.colors
     val clean = name.trim().ifEmpty { "新" }
     val letter = clean.first().uppercase()
+
+    if (BkTheme.isMarathon) {
+        val accentPool = listOf(c.accent, c.accentSecondary, c.ok, c.gold)
+        val chipAccent = if (pinned) c.accent else accentPool[nameHash(clean) % accentPool.size]
+        Box(modifier.size(size)) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(c.background)
+                    .border(1.dp, if (pinned) c.accent else c.borderStrong),
+                contentAlignment = Alignment.Center
+            ) {
+                // 顶部 2dp 工业标色条
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(chipAccent)
+                )
+                Text(
+                    text = letter,
+                    color = if (pinned) c.accent else c.textPrimary,
+                    fontSize = (size.value * 0.4f).sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = c.monoFamily
+                )
+            }
+            if (pinned) {
+                // 锐利 0dp 置顶锚块
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 2.dp, y = (-2).dp)
+                        .size(8.dp)
+                        .background(c.accent)
+                        .border(1.dp, c.background)
+                )
+            }
+        }
+        return
+    }
+
     val palette = if (c.isDark) AVATAR_DARK else AVATAR_LIGHT
     val (bg, fg) = palette[nameHash(clean) % palette.size]
     val radius = (size * 0.28f).coerceIn(10.dp, 18.dp)
@@ -161,7 +253,7 @@ fun BkAvatar(
     }
 }
 
-/* ============ 2. 精致底部四栏导航栏（单手拇指热区 + 弹簧滑块） ============ */
+/* ============ 2. 底部四栏导航栏（经典弹簧胶囊 / Marathon 1:1 顶轨工业底栏） ============ */
 
 data class BkNavTab(
     val label: String,
@@ -181,6 +273,124 @@ fun BkBottomNavBar(
     val c = BkTheme.colors
     val haptics = LocalHapticFeedback.current
     val count = tabs.size.coerceAtLeast(1)
+
+    if (BkTheme.isMarathon) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            color = c.surface,
+            shadowElevation = 0.dp
+        ) {
+            Column(Modifier.navigationBarsPadding()) {
+                HorizontalDivider(thickness = 1.dp, color = c.border)
+                BoxWithConstraints(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                ) {
+                    val tabWidth = maxWidth / count
+                    val indicatorOffset by animateDpAsState(
+                        targetValue = tabWidth * selected.coerceIn(0, count - 1),
+                        animationSpec = tween(200, easing = MarathonSnapEasing),
+                        label = "mNavOffset"
+                    )
+
+                    // 1:1 `.mui-phone-tab--active`：整格主色半透填充 + 顶部 2dp 实心主色滑轨
+                    Box(
+                        Modifier
+                            .offset(x = indicatorOffset)
+                            .width(tabWidth)
+                            .fillMaxHeight()
+                            .background(c.accentSoft)
+                    ) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(2.5.dp)
+                                .background(c.accent)
+                        )
+                    }
+
+                    Row(Modifier.matchParentSize(), verticalAlignment = Alignment.CenterVertically) {
+                        tabs.forEachIndexed { i, item ->
+                            val isSel = i == selected
+                            val tint by animateColorAsState(
+                                targetValue = if (isSel) c.accent else c.textTertiary,
+                                animationSpec = tween(140),
+                                label = "mNavTint"
+                            )
+                            val burstState = rememberMarathonBurstState()
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .marathonClickBurst(burstState, BurstVariant.RETICLE, c.accent)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        if (!isSel) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            burstState.fire()
+                                            onSelect(i)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        item.icon(tint)
+                                        val badge = item.matchBadge ?: 0
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = badge > 0,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .offset(x = 13.dp, y = (-5).dp),
+                                            enter = scaleIn(tween(150, easing = MarathonSnapEasing)) + fadeIn(tween(120)),
+                                            exit = scaleOut(tween(100)) + fadeOut(tween(100))
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .height(15.dp)
+                                                    .widthIn(min = 16.dp)
+                                                    .background(c.accent)
+                                                    .border(1.dp, c.background)
+                                                    .padding(horizontal = 3.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = if (badge > 99) "99+" else "$badge",
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontFamily = c.monoFamily,
+                                                    color = c.onAccent,
+                                                    lineHeight = 11.sp,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = item.label,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
+                                        letterSpacing = 0.4.sp,
+                                        color = tint,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -245,7 +455,6 @@ fun BkBottomNavBar(
                             Box(contentAlignment = Alignment.Center) {
                                 item.icon(tint)
                                 val badge = item.matchBadge ?: 0
-                                // 搜索命中角标：仅在活跃搜索且命中 > 0 时出现，常态零额外元素。
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = badge > 0,
                                     modifier = Modifier
@@ -298,7 +507,7 @@ fun BkBottomNavBar(
     }
 }
 
-/* ============ 3. 滑动弹簧分段控制器 ============ */
+/* ============ 3. 滑动弹簧分段控制器 / Marathon 1:1 `.mui-segmented` ============ */
 
 @Composable
 fun BkSegmented(
@@ -310,19 +519,29 @@ fun BkSegmented(
     val c = BkTheme.colors
     val haptics = LocalHapticFeedback.current
     val count = tabs.size.coerceAtLeast(1)
+    val isMarathon = BkTheme.isMarathon
 
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(c.surfaceMuted)
+            .height(if (isMarathon) 40.dp else 44.dp)
+            .then(
+                if (isMarathon) {
+                    Modifier
+                        .background(c.background)
+                        .border(1.dp, c.border)
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(c.surfaceMuted)
+                }
+            )
             .padding(3.dp)
     ) {
         val segmentWidth = maxWidth / count
         val indicatorOffset by animateDpAsState(
             targetValue = segmentWidth * selected.coerceIn(0, count - 1),
-            animationSpec = BkMotion.smooth(),
+            animationSpec = if (isMarathon) tween(200, easing = MarathonSnapEasing) else BkMotion.smooth(),
             label = "segmentIndicator"
         )
 
@@ -332,15 +551,26 @@ fun BkSegmented(
                 .width(segmentWidth)
                 .fillMaxHeight()
                 .then(
-                    if (!c.isDark) Modifier.shadow(2.dp, RoundedCornerShape(10.dp), ambientColor = Color(0x14000000), spotColor = Color(0x18000000))
-                    else Modifier
-                )
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (c.isDark) c.surfaceElevated else c.surface)
-                .border(
-                    width = 0.5.dp,
-                    color = if (c.isDark) c.borderStrong else Color(0x0D000000),
-                    shape = RoundedCornerShape(10.dp)
+                    if (isMarathon) {
+                        Modifier.background(c.accent)
+                    } else {
+                        Modifier
+                            .then(
+                                if (!c.isDark) Modifier.shadow(
+                                    2.dp,
+                                    RoundedCornerShape(10.dp),
+                                    ambientColor = Color(0x14000000),
+                                    spotColor = Color(0x18000000)
+                                ) else Modifier
+                            )
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (c.isDark) c.surfaceElevated else c.surface)
+                            .border(
+                                width = 0.5.dp,
+                                color = if (c.isDark) c.borderStrong else Color(0x0D000000),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                    }
                 )
         )
 
@@ -348,13 +578,21 @@ fun BkSegmented(
             tabs.forEachIndexed { i, (label, badge) ->
                 val isSelected = i == selected
                 val textColor by animateColorAsState(
-                    targetValue = if (isSelected) c.textPrimary else c.textSecondary,
-                    animationSpec = tween(180),
+                    targetValue = when {
+                        isMarathon && isSelected -> c.onAccent
+                        isSelected -> c.textPrimary
+                        else -> c.textSecondary
+                    },
+                    animationSpec = tween(150),
                     label = "segText"
                 )
                 val badgeColor by animateColorAsState(
-                    targetValue = if (isSelected) c.accent else c.textTertiary,
-                    animationSpec = tween(180),
+                    targetValue = when {
+                        isMarathon && isSelected -> c.onAccent
+                        isSelected -> c.accent
+                        else -> c.textTertiary
+                    },
+                    animationSpec = tween(150),
                     label = "segBadge"
                 )
                 Row(
@@ -375,8 +613,9 @@ fun BkSegmented(
                 ) {
                     Text(
                         text = label,
-                        fontSize = 13.5.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontSize = if (isMarathon) 12.5.sp else 13.5.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        letterSpacing = if (isMarathon) 0.4.sp else 0.sp,
                         color = textColor,
                         maxLines = 1
                     )
@@ -392,7 +631,7 @@ fun BkSegmented(
                         Text(
                             text = "$num",
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = c.monoFamily,
                             color = badgeColor
                         )
@@ -403,7 +642,7 @@ fun BkSegmented(
     }
 }
 
-/* ============ 4. 聚焦高亮搜索栏（支持右侧扩展操作插槽） ============ */
+/* ============ 4. 聚焦高亮搜索栏 / Marathon 1:1 `.mui-input-wrap` + 底部 2dp 激光展开轨 + 微点阵 ============ */
 
 @Composable
 fun BkSearchField(
@@ -414,14 +653,121 @@ fun BkSearchField(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     var focused by remember { mutableStateOf(false) }
+
+    if (isMarathon) {
+        val borderColor by animateColorAsState(
+            targetValue = if (focused) c.textPrimary else c.border,
+            animationSpec = tween(120),
+            label = "mSearchBorder"
+        )
+        val bgColor by animateColorAsState(
+            targetValue = if (focused) c.surface else c.background,
+            animationSpec = tween(120),
+            label = "mSearchBg"
+        )
+        val railScale by animateFloatAsState(
+            targetValue = if (focused || value.isNotEmpty()) 1f else 0f,
+            animationSpec = tween(200, easing = MarathonSnapEasing),
+            label = "mSearchRail"
+        )
+        Box(
+            modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .background(bgColor)
+                .border(1.dp, borderColor)
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .padding(start = 12.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = if (focused || value.isNotEmpty()) c.accent else c.textTertiary,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(Modifier.width(9.dp))
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = c.textPrimary,
+                        fontSize = 14.sp,
+                        fontFamily = c.monoFamily
+                    ),
+                    cursorBrush = SolidColor(c.accent),
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { focused = it.isFocused }
+                ) { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = placeholder,
+                                fontSize = 13.sp,
+                                fontFamily = c.monoFamily,
+                                color = c.textTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        inner()
+                    }
+                }
+                if (value.isNotEmpty()) {
+                    // 活跃检索态嵌入 1:1 `orbit-4` 四象限跃迁核微点阵（与 marathon-ui.html 手机检索框一致）
+                    MarathonMicroMatrix(
+                        variant = MicroMatrixVariant.ORBIT_4,
+                        size = 13.dp,
+                        color = c.accent,
+                        shape = MicroMatrixShape.TRIANGLE,
+                        speed = 1.15f
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .tactileClickable(pressedScale = 0.88f) { onValueChange("") },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "清空",
+                            tint = c.textSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+                trailing?.invoke()
+            }
+            // 底部 2dp 左→右激光聚焦展开条（1:1 `.mui-input-wrap::after`）
+            if (railScale > 0.01f) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth(railScale)
+                        .height(2.dp)
+                        .background(c.accent)
+                )
+            }
+        }
+        return
+    }
+
     val borderColor by animateColorAsState(
         targetValue = if (focused) c.accent else c.border,
         animationSpec = tween(160),
         label = "searchBorder"
     )
     val bgColor by animateColorAsState(
-        targetValue = if (focused) c.surface else if (c.isDark) c.surface else c.surface,
+        targetValue = c.surface,
         animationSpec = tween(160),
         label = "searchBg"
     )
@@ -501,7 +847,7 @@ fun BkSearchField(
     }
 }
 
-/* ============ 5. 胶囊标签过滤芯片（大触控热区 + 层次清晰） ============ */
+/* ============ 5. 过滤标签芯片 / Marathon 1:1 实心工业选签 ============ */
 
 @Composable
 fun BkFilterPill(
@@ -512,6 +858,47 @@ fun BkFilterPill(
     compact: Boolean = false
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
+
+    if (isMarathon) {
+        val bg by animateColorAsState(
+            targetValue = if (selected) c.accent else c.surface,
+            animationSpec = tween(120),
+            label = "mChipBg"
+        )
+        val fg by animateColorAsState(
+            targetValue = if (selected) c.onAccent else c.textSecondary,
+            animationSpec = tween(120),
+            label = "mChipFg"
+        )
+        val stroke by animateColorAsState(
+            targetValue = if (selected) c.accent else c.border,
+            animationSpec = tween(120),
+            label = "mChipStroke"
+        )
+        val pillHeight = if (compact) 30.dp else 36.dp
+        val hPad = if (compact) 11.dp else 14.dp
+        MarathonActionSlab(
+            onClick = onClick,
+            backgroundColor = bg,
+            borderColor = stroke,
+            burstColor = if (selected) c.onAccent else c.accent,
+            burstVariant = BurstVariant.RETICLE,
+            modifier = modifier.height(pillHeight)
+        ) {
+            Text(
+                text = label,
+                fontSize = if (compact) 11.5.sp else 12.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                letterSpacing = 0.4.sp,
+                color = fg,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = hPad)
+            )
+        }
+        return
+    }
+
     val bg by animateColorAsState(
         targetValue = if (selected) c.accent else c.surface,
         animationSpec = tween(160),
@@ -561,15 +948,38 @@ fun BkFilterPill(
     }
 }
 
-/* ============ 6. 分组白/石墨卡片与极细分割线 ============ */
+/* ============ 6. 分组卡片与极细分割线 / Marathon 1:1 0dp Vault 卡片 ============ */
 
 @Composable
 fun BkGroupCard(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    marathonStripColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = BkTheme.colors
+    if (BkTheme.isMarathon) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(0.dp),
+            color = c.surface,
+            border = BorderStroke(1.dp, c.border),
+            shadowElevation = 0.dp
+        ) {
+            Column {
+                // Vault 2.5dp 顶部色条（显式传入用指定语义色，否则用高反差结构顶边）
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(if (marathonStripColor != null) 3.dp else 2.dp)
+                        .background(marathonStripColor ?: c.borderStrong)
+                )
+                Column(Modifier.padding(contentPadding), content = content)
+            }
+        }
+        return
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -583,14 +993,15 @@ fun BkGroupCard(
 
 @Composable
 fun BkGroupDivider(startIndent: Dp = 16.dp) {
+    val isMarathon = BkTheme.isMarathon
     HorizontalDivider(
-        modifier = Modifier.padding(start = startIndent),
-        thickness = 0.5.dp,
+        modifier = Modifier.padding(start = if (isMarathon) 0.dp else startIndent),
+        thickness = if (isMarathon) 1.dp else 0.5.dp,
         color = BkTheme.colors.border
     )
 }
 
-/* ============ 7. 态变复制按钮（支持自管理与外部触发同步态变） ============ */
+/* ============ 7. 态变复制按钮 / Marathon ClickBurst 几何反馈 ============ */
 
 @Composable
 fun BkCopyButton(
@@ -612,6 +1023,78 @@ fun BkCopyButton(
     }
 
     val copied = externalCopied ?: internalCopied
+
+    if (BkTheme.isMarathon) {
+        val bg by animateColorAsState(
+            targetValue = if (copied) c.ok else c.surfaceElevated,
+            animationSpec = tween(130),
+            label = "mCopyBg"
+        )
+        val fg by animateColorAsState(
+            targetValue = if (copied) Color(0xFF090A0D) else c.textSecondary,
+            animationSpec = tween(130),
+            label = "mCopyFg"
+        )
+        val borderCol by animateColorAsState(
+            targetValue = if (copied) c.ok else c.border,
+            animationSpec = tween(130),
+            label = "mCopyBorder"
+        )
+        val burstState = rememberMarathonBurstState()
+        Box(
+            modifier
+                .height(if (compact) 32.dp else 36.dp)
+                .widthIn(min = if (compact) 34.dp else 38.dp)
+                .background(bg)
+                .border(1.dp, borderCol)
+                .marathonClickBurst(burstState, BurstVariant.SHARDS, c.ok)
+                .tactileClickable(pressedScale = 0.92f) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    burstState.fire()
+                    onCopy()
+                    if (externalCopied == null) internalCopied = true
+                }
+                .padding(horizontal = if (copied && !compact) 10.dp else 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedContent(
+                targetState = copied,
+                transitionSpec = {
+                    (scaleIn(initialScale = 0.72f, animationSpec = tween(140, easing = MarathonSnapEasing)) + fadeIn(tween(120)))
+                        .togetherWith(scaleOut(targetScale = 0.75f) + fadeOut(tween(90)))
+                },
+                label = "mCopyIcon"
+            ) { isCopied ->
+                if (isCopied) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = "已复制",
+                            tint = fg,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        if (!compact) {
+                            Text(
+                                text = "OK",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = c.monoFamily,
+                                color = fg
+                            )
+                        }
+                    }
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_copy),
+                        contentDescription = contentDescription,
+                        tint = fg,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+        }
+        return
+    }
 
     val bg by animateColorAsState(
         targetValue = if (copied) c.okSoft else Color.Transparent,
@@ -713,7 +1196,6 @@ fun BkOpenExternalGlyph(tint: Color, modifier: Modifier = Modifier.size(14.dp)) 
         val right = s * 0.70f
         val bottom = s - inset
 
-        // 圆角方框：上边与右边在右上角留出缺口，让箭头从这里穿出。
         val frame = Path().apply {
             moveTo(left + r, top)
             lineTo(right - gap, top)
@@ -742,12 +1224,7 @@ fun BkOpenExternalGlyph(tint: Color, modifier: Modifier = Modifier.size(14.dp)) 
     }
 }
 
-/**
- * 极简「局域网工作台」矢量图标（零扩展图标库依赖，全站复用）。
- *
- * 几何：上部 70% 画一台圆角显示器屏幕，底部一根短短的支架颈 + 一条水平底座，
- * 屏幕正中央点一枚克制的实心信号点——一眼读作「桌面端 / 工作台」，而不是播放器或相册。
- */
+/** 极简「局域网工作台」矢量图标（零扩展图标库依赖，全站复用）。 */
 @Composable
 fun BkLanWorkbenchGlyph(tint: Color, modifier: Modifier = Modifier.size(16.dp)) {
     Canvas(modifier) {
@@ -757,7 +1234,6 @@ fun BkLanWorkbenchGlyph(tint: Color, modifier: Modifier = Modifier.size(16.dp)) 
         val w = size.width
         val h = size.height
 
-        // 显示器屏幕：占画布上方约 70%，圆角与 BkQrGlyph 同一档优雅度。
         val screenBottom = h * 0.70f
         val radius = s * 0.16f
         drawRoundRect(
@@ -768,7 +1244,6 @@ fun BkLanWorkbenchGlyph(tint: Color, modifier: Modifier = Modifier.size(16.dp)) 
             style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
 
-        // 支架颈：从屏幕底边中间短促下垂，与底座严丝合缝相接，不在中间留断点。
         val cx = w * 0.5f
         val footHalf = s * 0.19f
         drawLine(tint, Offset(cx, screenBottom), Offset(cx, h - inset), stroke, StrokeCap.Round)
@@ -780,7 +1255,6 @@ fun BkLanWorkbenchGlyph(tint: Color, modifier: Modifier = Modifier.size(16.dp)) 
             StrokeCap.Round
         )
 
-        // 屏幕内的实心信号点：用「已连接」的视觉暗号代替任何文字标签。
         drawCircle(tint, radius = s * 0.072f, center = Offset(cx, (inset + screenBottom) / 2f))
     }
 }
@@ -797,74 +1271,101 @@ fun BkFieldRow(
     onToggleReveal: (() -> Unit)? = null,
     copyable: Boolean = true,
     mono: Boolean = false,
-    // 刻意放在 onCopy 之前：PromptDetailScreen 里有 `BkFieldRow(label, value) { copy() }`
-    // 这样的尾随 lambda 调用，onCopy 必须保持在末位，否则这些调用会静默改绑到本参数上。
     extraAction: (@Composable () -> Unit)? = null,
     onCopy: (() -> Unit)? = null
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val haptics = LocalHapticFeedback.current
+    var scanTrigger by remember { mutableIntStateOf(0) }
 
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = c.textTertiary
-            )
-            Spacer(Modifier.height(3.dp))
-            AnimatedContent(
-                targetState = if (onToggleReveal == null || revealed) value else maskedText,
-                transitionSpec = {
-                    fadeIn(tween(160)) togetherWith fadeOut(tween(120))
-                },
-                label = "fieldReveal"
-            ) { displayText ->
+    val rowContent: @Composable () -> Unit = {
+        Row(
+            modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = displayText.ifBlank { "—" },
-                    fontSize = if (mono) 14.5.sp else 15.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = if (mono) c.monoFamily else null,
-                    color = if (value.isBlank()) c.textTertiary else c.textPrimary,
-                    lineHeight = 22.sp
+                    text = if (isMarathon) "// $label" else label,
+                    fontSize = if (isMarathon) 11.sp else 12.sp,
+                    fontWeight = if (isMarathon) FontWeight.Bold else FontWeight.Medium,
+                    fontFamily = if (isMarathon) c.monoFamily else null,
+                    letterSpacing = if (isMarathon) 0.5.sp else 0.sp,
+                    color = if (isMarathon) c.accent else c.textTertiary
                 )
-            }
-        }
-        if (onToggleReveal != null) {
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .tactileClickable(pressedScale = 0.9f) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleReveal()
+                Spacer(Modifier.height(3.dp))
+                AnimatedContent(
+                    targetState = if (onToggleReveal == null || revealed) value else maskedText,
+                    transitionSpec = {
+                        fadeIn(tween(160)) togetherWith fadeOut(tween(120))
                     },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(if (revealed) R.drawable.ic_eye_off else R.drawable.ic_eye),
-                    contentDescription = if (revealed) "隐藏" else "显示",
-                    tint = if (revealed) c.accent else c.textTertiary,
-                    modifier = Modifier.size(18.dp)
+                    label = "fieldReveal"
+                ) { displayText ->
+                    Text(
+                        text = displayText.ifBlank { "—" },
+                        fontSize = if (mono) 14.5.sp else 15.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = if (mono) c.monoFamily else null,
+                        color = if (value.isBlank()) c.textTertiary else c.textPrimary,
+                        lineHeight = 22.sp
+                    )
+                }
+            }
+            if (onToggleReveal != null) {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .then(
+                            if (isMarathon) Modifier.border(1.dp, if (revealed) c.accent else c.border)
+                            else Modifier.clip(RoundedCornerShape(10.dp))
+                        )
+                        .tactileClickable(pressedScale = 0.9f) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (isMarathon) scanTrigger++
+                            onToggleReveal()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(if (revealed) R.drawable.ic_eye_off else R.drawable.ic_eye),
+                        contentDescription = if (revealed) "隐藏" else "显示",
+                        tint = if (revealed) c.accent else c.textTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                if (isMarathon) Spacer(Modifier.width(4.dp))
+            }
+            if (extraAction != null) {
+                extraAction()
+            }
+            if (copyable && onCopy != null && value.isNotBlank()) {
+                BkCopyButton(
+                    onCopy = {
+                        if (isMarathon) scanTrigger++
+                        onCopy()
+                    },
+                    contentDescription = "复制$label"
                 )
             }
         }
-        if (extraAction != null) {
-            extraAction()
+    }
+
+    if (isMarathon) {
+        MarathonScanSweepBox(
+            direction = ScanDirection.HORIZONTAL,
+            color = c.accent,
+            triggerKey = scanTrigger
+        ) {
+            rowContent()
         }
-        if (copyable && onCopy != null && value.isNotBlank()) {
-            BkCopyButton(onCopy = onCopy, contentDescription = "复制$label")
-        }
+    } else {
+        rowContent()
     }
 }
 
-/* ============ 9. 小节标题 ============ */
+/* ============ 9. 小节标题 / Marathon 1:1 战术节码标头 ============ */
 
 @Composable
 fun BkSectionLabel(
@@ -873,6 +1374,38 @@ fun BkSectionLabel(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val c = BkTheme.colors
+    if (BkTheme.isMarathon) {
+        Row(
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // 直角三角形工业导航锚标（1:1 `.mui-marquee-glyph`）
+            Canvas(Modifier.size(7.dp)) {
+                val p = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width, size.height)
+                    close()
+                }
+                drawPath(p, c.accent)
+            }
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = "// $text",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = c.monoFamily,
+                letterSpacing = 0.8.sp,
+                color = c.textSecondary,
+                modifier = Modifier.weight(1f)
+            )
+            trailing?.invoke()
+        }
+        return
+    }
+
     Row(
         modifier
             .fillMaxWidth()
@@ -891,7 +1424,7 @@ fun BkSectionLabel(
     }
 }
 
-/* ============ 10. 柔和状态微标 ============ */
+/* ============ 10. 状态微标 / Marathon 1:1 锐利矩形战术铭签 ============ */
 
 enum class PillStyle { OK, WARN, ERR, BRAND, MUT }
 
@@ -910,6 +1443,31 @@ fun BkPill(
         PillStyle.BRAND -> c.accentSoft to c.accent
         PillStyle.MUT -> c.surfaceMuted to c.textSecondary
     }
+    if (BkTheme.isMarathon) {
+        Row(
+            modifier
+                .background(bg)
+                .border(1.dp, fg.copy(alpha = 0.45f))
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (withDot) {
+                Box(Modifier.size(5.dp).background(fg))
+            }
+            Text(
+                text = text,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = c.monoFamily,
+                letterSpacing = 0.3.sp,
+                color = fg,
+                maxLines = 1
+            )
+        }
+        return
+    }
+
     Row(
         modifier
             .clip(RoundedCornerShape(999.dp))
@@ -940,10 +1498,11 @@ fun BkPinButton(
     modifier: Modifier = Modifier
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val haptics = LocalHapticFeedback.current
     val scale = remember { Animatable(1f) }
     val tint by animateColorAsState(
-        targetValue = if (pinned) c.gold else c.textTertiary,
+        targetValue = if (pinned) (if (isMarathon) c.accent else c.gold) else c.textTertiary,
         animationSpec = tween(180),
         label = "pinTint"
     )
@@ -958,7 +1517,10 @@ fun BkPinButton(
     Box(
         modifier
             .size(40.dp)
-            .clip(CircleShape)
+            .then(
+                if (isMarathon) Modifier.border(1.dp, if (pinned) c.accent else c.border)
+                else Modifier.clip(CircleShape)
+            )
             .tactileClickable(pressedScale = 0.88f) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -979,7 +1541,7 @@ fun BkPinButton(
     }
 }
 
-/* ============ 12. 触感主按钮与次按钮 ============ */
+/* ============ 12. 触感主按钮与次按钮 / Marathon 1:1 实心板 + 微点阵加载态 ============ */
 
 @Composable
 fun BkPrimaryButton(
@@ -991,6 +1553,68 @@ fun BkPrimaryButton(
     height: Dp = 50.dp
 ) {
     val c = BkTheme.colors
+    if (BkTheme.isMarathon) {
+        val bg by animateColorAsState(
+            targetValue = if (enabled) c.accent else c.surfaceMuted,
+            animationSpec = tween(140),
+            label = "mBtnBg"
+        )
+        val fg by animateColorAsState(
+            targetValue = if (enabled) c.onAccent else c.textTertiary,
+            animationSpec = tween(140),
+            label = "mBtnFg"
+        )
+        MarathonActionSlab(
+            onClick = onClick,
+            enabled = enabled && !busy,
+            backgroundColor = bg,
+            borderColor = if (enabled) c.accent else c.border,
+            burstColor = fg,
+            burstVariant = BurstVariant.SHARDS,
+            modifier = modifier
+                .fillMaxWidth()
+                .height(height)
+        ) {
+            AnimatedContent(
+                targetState = busy,
+                transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(100)) },
+                label = "mBtnBusy"
+            ) { loading ->
+                if (loading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        // 1:1 `.mui-btn--loading` 内嵌 3×3 战术脉冲微点阵
+                        MarathonMicroMatrix(
+                            variant = MicroMatrixVariant.MICRO_3X3,
+                            size = 15.dp,
+                            color = fg,
+                            shape = MicroMatrixShape.SQUARE,
+                            speed = 1.2f
+                        )
+                        Text(
+                            stringResource(R.string.common_loading),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                            color = fg
+                        )
+                    }
+                } else {
+                    Text(
+                        text = text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp,
+                        color = fg
+                    )
+                }
+            }
+        }
+        return
+    }
+
     val bg by animateColorAsState(
         targetValue = if (enabled) c.accent else c.surfaceMuted,
         animationSpec = tween(160),
@@ -1041,6 +1665,45 @@ fun BkSecondaryButton(
     height: Dp = 44.dp
 ) {
     val c = BkTheme.colors
+    if (BkTheme.isMarathon) {
+        MarathonActionSlab(
+            onClick = onClick,
+            enabled = enabled,
+            backgroundColor = c.surfaceElevated,
+            borderColor = c.borderStrong,
+            burstColor = c.accent,
+            burstVariant = BurstVariant.RETICLE,
+            modifier = modifier
+                .fillMaxWidth()
+                .height(height)
+        ) {
+            Row(
+                Modifier.padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (leadingIcon != null) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = if (enabled) c.accent else c.textTertiary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(7.dp))
+                }
+                Text(
+                    text = text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.4.sp,
+                    color = if (enabled) c.textPrimary else c.textTertiary,
+                    maxLines = 1
+                )
+            }
+        }
+        return
+    }
+
     Row(
         modifier
             .fillMaxWidth()
@@ -1072,7 +1735,7 @@ fun BkSecondaryButton(
     }
 }
 
-/* ============ 13. 克制空状态（可选引导动作按钮） ============ */
+/* ============ 13. 空状态 / Marathon 1:1 CRT 轨道雷达点阵空扇区 ============ */
 
 @Composable
 fun BkEmpty(
@@ -1083,6 +1746,52 @@ fun BkEmpty(
     action: (@Composable () -> Unit)? = null
 ) {
     val c = BkTheme.colors
+    if (BkTheme.isMarathon) {
+        Box(
+            modifier
+                .fillMaxWidth()
+                .padding(top = 20.dp, bottom = 28.dp, start = 16.dp, end = 16.dp)
+        ) {
+            MarathonVaultCard(
+                strip = MarathonCardStrip.MINT,
+                code = "141S // TAU_CETI (4)",
+                title = title,
+                badge = { MarathonSplitBadge(label = "RADAR", pixelGlyphSeed = 3) },
+                footerCaption = "SECTOR // ZERO_RECORDS",
+                reticleSymbol = "+"
+            ) {
+                MarathonCrtViewport(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(112.dp),
+                    borderColor = c.borderStrong
+                ) {
+                    MarathonDotMatrix(
+                        variant = DotMatrixVariant.COLUMN,
+                        width = 164.dp,
+                        height = 100.dp,
+                        tone = DotMatrixTone.PRIMARY,
+                        density = DotMatrixDensity.MEDIUM,
+                        speed = 0.72f,
+                        crt = true
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = desc,
+                    fontSize = 12.5.sp,
+                    color = c.textSecondary,
+                    lineHeight = 18.sp
+                )
+                if (action != null) {
+                    Spacer(Modifier.height(14.dp))
+                    action()
+                }
+            }
+        }
+        return
+    }
+
     Column(
         modifier
             .fillMaxWidth()
@@ -1126,7 +1835,7 @@ fun BkEmpty(
     }
 }
 
-/* ============ 14. 克制危险操作区 ============ */
+/* ============ 14. 危险操作区 / Marathon 1:1 45° 斜纹告警面板 ============ */
 
 @Composable
 fun BkDangerBlock(
@@ -1137,6 +1846,57 @@ fun BkDangerBlock(
     modifier: Modifier = Modifier
 ) {
     val c = BkTheme.colors
+    if (BkTheme.isMarathon) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(0.dp),
+            color = c.surface,
+            border = BorderStroke(1.dp, c.danger.copy(alpha = 0.65f))
+        ) {
+            Column {
+                MarathonHatchBar(color = c.danger, height = 5.dp, animated = false)
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "// $title",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = c.monoFamily,
+                        color = c.danger
+                    )
+                    Text(
+                        text = desc,
+                        fontSize = 12.5.sp,
+                        color = c.textSecondary,
+                        lineHeight = 18.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    MarathonActionSlab(
+                        onClick = onButton,
+                        backgroundColor = c.danger,
+                        borderColor = c.danger,
+                        burstColor = Color.White,
+                        burstVariant = BurstVariant.SHARDS,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = buttonText,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),

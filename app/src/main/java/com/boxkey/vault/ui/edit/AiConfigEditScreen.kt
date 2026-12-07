@@ -114,11 +114,12 @@ fun AiConfigEditScreen(vault: VaultSession, aiConfigId: Long?, nav: NavControlle
         errorBorderColor = c.danger
     )
 
+    val scaffoldBg = if (BkTheme.isMarathon) androidx.compose.ui.graphics.Color.Transparent else c.background
     Scaffold(
-        containerColor = c.background,
+        containerColor = scaffoldBg,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 title = {
                     Text(
                         if (aiConfigId == null) "新建 AI 配置" else "编辑 AI 配置",

@@ -9,9 +9,19 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,6 +53,11 @@ import com.boxkey.vault.ui.settings.PasswordAuditScreen
 import com.boxkey.vault.ui.settings.SettingsScreen
 import com.boxkey.vault.ui.settings.TrashScreen
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.DotMatrixTone
+import com.boxkey.vault.ui.theme.DotMatrixVariant
+import com.boxkey.vault.ui.theme.MarathonCrtViewport
+import com.boxkey.vault.ui.theme.MarathonDotMatrix
+import com.boxkey.vault.ui.theme.MarathonSnapEasing
 import com.boxkey.vault.ui.totp.QrScanScreen
 import com.boxkey.vault.ui.totp.TotpEditScreen
 import com.boxkey.vault.vault.VaultSession
@@ -68,7 +83,34 @@ fun BoxKeyRoot(activity: FragmentActivity) {
     ) { s ->
         when (s) {
             VaultState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = BkTheme.colors.accent)
+                if (BkTheme.isMarathon) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        MarathonCrtViewport(
+                            modifier = Modifier.size(104.dp),
+                            borderColor = BkTheme.colors.borderStrong
+                        ) {
+                            MarathonDotMatrix(
+                                variant = DotMatrixVariant.MEMORY,
+                                size = 84.dp,
+                                tone = DotMatrixTone.PRIMARY,
+                                speed = 1.15f
+                            )
+                        }
+                        Text(
+                            text = "LOADING MEMORY // AES-256",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = BkTheme.colors.monoFamily,
+                            letterSpacing = 1.sp,
+                            color = BkTheme.colors.accent
+                        )
+                    }
+                } else {
+                    CircularProgressIndicator(color = BkTheme.colors.accent)
+                }
             }
 
             VaultState.NeedsSetup -> SetupScreen(lockVm)
@@ -94,8 +136,17 @@ private fun MainNavHost(vault: VaultSession) {
     val app = LocalContext.current.applicationContext as BoxKeyApp
     val pendingShortcut by app.container.pendingShortcut.collectAsState()
     val pendingExternalImport by app.container.pendingExternalImport.collectAsState()
-    val enterTween = tween<androidx.compose.ui.unit.IntOffset>(260, easing = FastOutSlowInEasing)
-    val fadeTween = tween<Float>(220, easing = FastOutSlowInEasing)
+    val isMarathon = BkTheme.isMarathon
+    val enterTween = if (isMarathon) {
+        tween<androidx.compose.ui.unit.IntOffset>(190, easing = MarathonSnapEasing)
+    } else {
+        tween<androidx.compose.ui.unit.IntOffset>(260, easing = FastOutSlowInEasing)
+    }
+    val fadeTween = if (isMarathon) {
+        tween<Float>(150, easing = MarathonSnapEasing)
+    } else {
+        tween<Float>(220, easing = FastOutSlowInEasing)
+    }
 
     // 外部文件管理器打开 .boxkey / .csv：仅在解锁后的 MainNavHost 内自动跳转设置页承接导入
     LaunchedEffect(pendingExternalImport) {

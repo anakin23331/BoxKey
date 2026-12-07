@@ -100,8 +100,24 @@ import com.boxkey.vault.ui.components.BkSectionLabel
 import com.boxkey.vault.ui.components.GroupPill
 import com.boxkey.vault.ui.components.PillStyle
 import com.boxkey.vault.ui.components.TagPill
+import com.boxkey.vault.ui.theme.BkAdaptiveBottomSheet
+import com.boxkey.vault.ui.theme.BkAdaptiveDialog
+import com.boxkey.vault.ui.theme.BkAdaptiveSnackbarHost
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.BurstVariant
+import com.boxkey.vault.ui.theme.MarathonCardStrip
+import com.boxkey.vault.ui.theme.MarathonKeycap
+import com.boxkey.vault.ui.theme.MarathonMicroMatrix
+import com.boxkey.vault.ui.theme.MarathonReveal
+import com.boxkey.vault.ui.theme.MarathonRevealMode
+import com.boxkey.vault.ui.theme.MarathonScrambleText
+import com.boxkey.vault.ui.theme.MarathonSplitBadge
+import com.boxkey.vault.ui.theme.MarathonVaultCard
+import com.boxkey.vault.ui.theme.MicroMatrixShape
+import com.boxkey.vault.ui.theme.MicroMatrixVariant
+import com.boxkey.vault.ui.theme.marathonClickBurst
+import com.boxkey.vault.ui.theme.rememberMarathonBurstState
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.util.UrlUtils
 import com.boxkey.vault.vault.VaultSession
@@ -140,12 +156,14 @@ fun AiConfigDetailScreen(vault: VaultSession, aiConfigId: Long, nav: NavControll
     }
 
     val d = ui.data
+    val isMarathon = BkTheme.isMarathon
+    val scaffoldBg = if (isMarathon) androidx.compose.ui.graphics.Color.Transparent else c.background
     Scaffold(
-        containerColor = c.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = scaffoldBg,
+        snackbarHost = { BkAdaptiveSnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 title = { },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
@@ -158,22 +176,32 @@ fun AiConfigDetailScreen(vault: VaultSession, aiConfigId: Long, nav: NavControll
                         onClick = { vm.togglePin() }
                     )
                     Spacer(Modifier.width(4.dp))
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = c.accentSoft,
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .tactileClickable(pressedScale = 0.94f) {
-                                nav.navigate("ai/edit?aiConfigId=$aiConfigId")
-                            }
-                    ) {
-                        Text(
-                            "编辑",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.accent,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                        )
+                    if (isMarathon) {
+                        Box(Modifier.padding(end = 12.dp)) {
+                            MarathonKeycap(
+                                label = "编辑",
+                                highlighted = true,
+                                onClick = { nav.navigate("ai/edit?aiConfigId=$aiConfigId") }
+                            )
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = c.accentSoft,
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .tactileClickable(pressedScale = 0.94f) {
+                                    nav.navigate("ai/edit?aiConfigId=$aiConfigId")
+                                }
+                        ) {
+                            Text(
+                                "编辑",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.accent,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
             )
@@ -195,29 +223,64 @@ fun AiConfigDetailScreen(vault: VaultSession, aiConfigId: Long, nav: NavControll
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // 英雄区
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BkAvatar(d.entry.title, size = 56.dp, pinned = d.entry.pinned)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            d.entry.title,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.4).sp,
-                            color = c.textPrimary
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            d.entry.baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/'),
-                            fontSize = 12.5.sp,
-                            fontFamily = c.monoFamily,
-                            color = c.textSecondary
-                        )
+                if (isMarathon) {
+                    MarathonReveal(mode = MarathonRevealMode.WIPE, replayKey = aiConfigId) {
+                        MarathonVaultCard(
+                            strip = MarathonCardStrip.MINT,
+                            active = d.entry.pinned,
+                            code = "AI // ENDPOINT_NODE",
+                            badge = { MarathonSplitBadge(label = "${d.keys.size} KEYS", pixelGlyphSeed = 1) },
+                            bodyPadding = 14.dp
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BkAvatar(d.entry.title, size = 50.dp, pinned = d.entry.pinned)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    MarathonScrambleText(
+                                        text = d.entry.title,
+                                        replayKey = aiConfigId,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = c.textPrimary
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        d.entry.baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/'),
+                                        fontSize = 12.sp,
+                                        fontFamily = c.monoFamily,
+                                        color = c.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BkAvatar(d.entry.title, size = 56.dp, pinned = d.entry.pinned)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                d.entry.title,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.4).sp,
+                                color = c.textPrimary
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                d.entry.baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/'),
+                                fontSize = 12.5.sp,
+                                fontFamily = c.monoFamily,
+                                color = c.textSecondary
+                            )
+                        }
                     }
                 }
 
@@ -502,20 +565,22 @@ fun AiConfigDetailScreen(vault: VaultSession, aiConfigId: Long, nav: NavControll
     }
 
     if (confirmDelete && d != null) {
-        AlertDialog(
+        BkAdaptiveDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = c.surface,
-            title = { Text("移入回收站？", fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-            text = { Text("「${d.entry.title}」将移入回收站保留 30 天，到期后自动彻底清除。", color = c.textSecondary) },
-            confirmButton = {
-                TextButton({ vm.delete(); confirmDelete = false }) {
-                    Text("移入回收站", color = c.danger, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton({ confirmDelete = false }) { Text("取消", color = c.textSecondary) }
-            }
-        )
+            title = "移入回收站？",
+            code = "AI // TRASH",
+            danger = true,
+            confirmText = "移入回收站",
+            onConfirm = { vm.delete(); confirmDelete = false },
+            dismissText = "取消"
+        ) {
+            Text(
+                "「${d.entry.title}」将移入回收站保留 30 天，到期后自动彻底清除。",
+                color = c.textSecondary,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp
+            )
+        }
     }
 }
 
@@ -523,8 +588,10 @@ fun AiConfigDetailScreen(vault: VaultSession, aiConfigId: Long, nav: NavControll
 @Composable
 private fun ModelCopyChip(model: String, onCopy: () -> Unit) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val haptics = LocalHapticFeedback.current
     var copied by remember { mutableStateOf(false) }
+    val burstState = rememberMarathonBurstState()
 
     LaunchedEffect(copied) {
         if (copied) {
@@ -535,15 +602,22 @@ private fun ModelCopyChip(model: String, onCopy: () -> Unit) {
 
     val bg by animateColorAsState(if (copied) c.okSoft else c.surfaceMuted, tween(150), label = "modelBg")
     val fg by animateColorAsState(if (copied) c.ok else c.textPrimary, tween(150), label = "modelFg")
-    val stroke by animateColorAsState(if (copied) c.ok.copy(alpha = 0.4f) else c.border, tween(150), label = "modelBorder")
+    val stroke by animateColorAsState(if (copied) c.ok.copy(alpha = if (isMarathon) 0.75f else 0.4f) else if (isMarathon) c.borderStrong else c.border, tween(150), label = "modelBorder")
+    val chipShape = RoundedCornerShape(if (isMarathon) 0.dp else 10.dp)
 
     Row(
         Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(chipShape)
             .background(bg)
-            .border(0.75.dp, stroke, RoundedCornerShape(10.dp))
+            .border(if (isMarathon) 1.dp else 0.75.dp, stroke, chipShape)
+            .then(
+                if (isMarathon) {
+                    Modifier.marathonClickBurst(burstState, BurstVariant.SHARDS, c.ok)
+                } else Modifier
+            )
             .tactileClickable(pressedScale = 0.94f) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (isMarathon) burstState.fire()
                 onCopy()
                 copied = true
             }
@@ -642,6 +716,7 @@ private fun KeyActionBar(
             }
         }
 
+        val isMarathon = BkTheme.isMarathon
         val testBg = when (sessionReport?.success) {
             true -> c.okSoft
             false -> c.dangerSoft
@@ -653,39 +728,53 @@ private fun KeyActionBar(
             null -> c.textPrimary
         }
         val testBorder = when (sessionReport?.success) {
-            true -> c.ok.copy(alpha = 0.25f)
-            false -> c.danger.copy(alpha = 0.25f)
+            true -> c.ok.copy(alpha = if (isMarathon) 0.7f else 0.25f)
+            false -> c.danger.copy(alpha = if (isMarathon) 0.7f else 0.25f)
             null -> c.borderStrong
         }
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(testBg)
-                .border(0.75.dp, testBorder, RoundedCornerShape(999.dp))
-                .tactileClickable(pressedScale = 0.94f, haptic = true, onClick = onTest)
-                .padding(horizontal = 11.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = if (sessionReport != null) "重测" else "测通",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = testFg
+        if (isMarathon) {
+            MarathonKeycap(
+                label = if (sessionReport != null) "重测" else "测通",
+                highlighted = sessionReport != null,
+                accentColor = if (sessionReport?.success == false) c.danger else c.ok,
+                onClick = onTest
             )
-        }
+            MarathonKeycap(
+                label = "代码片段",
+                highlighted = true,
+                onClick = onSnippet
+            )
+        } else {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(testBg)
+                    .border(0.75.dp, testBorder, RoundedCornerShape(999.dp))
+                    .tactileClickable(pressedScale = 0.94f, haptic = true, onClick = onTest)
+                    .padding(horizontal = 11.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = if (sessionReport != null) "重测" else "测通",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = testFg
+                )
+            }
 
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(c.accentSoft)
-                .tactileClickable(pressedScale = 0.94f, haptic = true, onClick = onSnippet)
-                .padding(horizontal = 11.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = "代码片段",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = c.accent
-            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(c.accentSoft)
+                    .tactileClickable(pressedScale = 0.94f, haptic = true, onClick = onSnippet)
+                    .padding(horizontal = 11.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "代码片段",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.accent
+                )
+            }
         }
     }
 }
@@ -755,59 +844,62 @@ private fun ConnectivityTestSheet(
         }
     }
 
-    ModalBottomSheet(
+    val isMarathon = BkTheme.isMarathon
+
+    BkAdaptiveBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = c.surface
+        title = "连通性测试",
+        code = "AI // DIAGNOSTICS",
+        subtitle = configTitle,
+        sheetState = sheetState
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .navigationBarsPadding()
         ) {
-            // 顶部标题栏（固定在滚动区外，任何状态都可一键关闭并取消请求）
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 16.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "连通性测试",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
-                        color = c.textPrimary
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = configTitle,
-                        fontSize = 12.sp,
-                        color = c.textTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Box(
+            if (!isMarathon) {
+                Row(
                     Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(c.surfaceMuted)
-                        .tactileClickable(pressedScale = 0.9f, onClick = onDismiss),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 16.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "关闭",
-                        tint = c.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "连通性测试",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp,
+                            color = c.textPrimary
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = configTitle,
+                            fontSize = 12.sp,
+                            color = c.textTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(c.surfaceMuted)
+                            .tactileClickable(pressedScale = 0.9f, onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "关闭",
+                            tint = c.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
+                BkGroupDivider(startIndent = 0.dp)
             }
-
-            BkGroupDivider(startIndent = 0.dp)
 
             Column(
                 Modifier
@@ -1113,22 +1205,35 @@ private fun ConnectivityTestSheet(
                 // 6. 主操作区：发起测试 / 运行中一键取消
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (state.running) {
+                        val isMarathon = BkTheme.isMarathon
+                        val cancelShape = RoundedCornerShape(if (isMarathon) 0.dp else 13.dp)
                         Row(
                             Modifier
                                 .fillMaxWidth()
                                 .height(46.dp)
-                                .clip(RoundedCornerShape(13.dp))
+                                .clip(cancelShape)
                                 .background(c.dangerSoft)
-                                .border(0.75.dp, c.danger.copy(alpha = 0.35f), RoundedCornerShape(13.dp))
+                                .border(if (isMarathon) 1.dp else 0.75.dp, c.danger.copy(alpha = if (isMarathon) 0.7f else 0.35f), cancelShape)
                                 .tactileClickable(pressedScale = 0.975f, haptic = true, onClick = onCancelTest),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = c.danger
-                            )
+                            if (isMarathon) {
+                                // AI 连通性实测进行中：以 3×3 战术脉冲微点阵替代系统转圈
+                                MarathonMicroMatrix(
+                                    variant = MicroMatrixVariant.MICRO_3X3,
+                                    size = 15.dp,
+                                    color = c.danger,
+                                    shape = MicroMatrixShape.SQUARE,
+                                    speed = 1.25f
+                                )
+                            } else {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = c.danger
+                                )
+                            }
                             Spacer(Modifier.width(9.dp))
                             Text(
                                 text = "正在探测端点… 点击取消",
@@ -1682,26 +1787,34 @@ private fun AiSnippetSheet(
         )
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
+    val isMarathon = BkTheme.isMarathon
+
+    BkAdaptiveBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "复制代码片段",
+        code = "AI // SNIPPET",
+        subtitle = "$configTitle · ${key.name.ifBlank { "API Key" }}"
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 18.dp),
+                .padding(top = if (isMarathon) 12.dp else 0.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Column {
-                Text("复制代码片段", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = "$configTitle · ${key.name.ifBlank { "API Key" }}",
-                    fontSize = 12.sp,
-                    color = c.textTertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            if (!isMarathon) {
+                Column {
+                    Text("复制代码片段", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "$configTitle · ${key.name.ifBlank { "API Key" }}",
+                        fontSize = 12.sp,
+                        color = c.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Text("协议", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = c.textTertiary)
@@ -1752,12 +1865,13 @@ private fun AiSnippetSheet(
             }
 
             // 代码预览：等宽、不换行、可横向滑动，长 curl 也不会错乱折行
+            val previewShape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp)
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(c.surfaceMuted)
-                    .border(0.5.dp, c.border, RoundedCornerShape(12.dp))
+                    .clip(previewShape)
+                    .background(if (isMarathon) c.background else c.surfaceMuted)
+                    .border(if (isMarathon) 1.dp else 0.5.dp, if (isMarathon) c.borderStrong else c.border, previewShape)
                     .horizontalScroll(rememberScrollState())
                     .padding(12.dp)
             ) {

@@ -30,6 +30,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.boxkey.vault.BoxKeyApp
 import com.boxkey.vault.data.ThemeMode
+import com.boxkey.vault.data.UiStyle
 import com.boxkey.vault.ui.lock.LockScreen
 import com.boxkey.vault.ui.lock.LockViewModel
 import com.boxkey.vault.ui.theme.BkTheme
@@ -182,21 +183,28 @@ class AutofillAuthActivity : FragmentActivity() {
 
         setContent {
             val themeMode by app.container.settings.themeMode.collectAsState()
+            val uiStyle by app.container.settings.uiStyle.collectAsState()
+            val marathonTheme by app.container.settings.marathonTheme.collectAsState()
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (themeMode) {
                 ThemeMode.SYSTEM -> systemDark
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
+            val effectiveDark = if (uiStyle == UiStyle.MARATHON) marathonTheme.isDark else darkTheme
             SideEffect {
                 // 兜底重申：本页任何时刻都不允许截屏，主题切换 / 重建也不解除。
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 WindowInsetsControllerCompat(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme
+                    isAppearanceLightStatusBars = !effectiveDark
+                    isAppearanceLightNavigationBars = !effectiveDark
                 }
             }
-            BoxKeyTheme(darkTheme = darkTheme) {
+            BoxKeyTheme(
+                darkTheme = darkTheme,
+                uiStyle = uiStyle,
+                marathonTheme = marathonTheme
+            ) {
                 val state by manager.state.collectAsState()
                 val lockVm: LockViewModel = viewModel()
 

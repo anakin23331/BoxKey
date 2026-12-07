@@ -12,6 +12,15 @@
 
     <!-- ===== 外观 ===== -->
     <string name="settings_section_appearance">外观</string>
+    <string name="settings_ui_style">界面风格</string>
+    <string name="settings_ui_style_classic">经典密盒</string>
+    <string name="settings_ui_style_marathon">失落星船</string>
+    <string name="settings_marathon_palette">星船色板</string>
+    <string name="settings_marathon_volt">酸性伏特</string>
+    <string name="settings_marathon_ether">轨道蓝</string>
+    <string name="settings_marathon_standby">蓝图</string>
+    <string name="settings_marathon_alarm">信号红</string>
+    <string name="settings_marathon_spec">瑞士纸白</string>
     <string name="settings_theme_mode">主题模式</string>
     <string name="settings_theme_system">跟随系统</string>
     <string name="settings_theme_light">浅色</string>

@@ -446,7 +446,6 @@ class PromptDetailViewModel(
         if (currentId == id && _ui.value.data != null) return
         currentId = id
         viewModelScope.launch {
-            prompts.touch(id)
             combine(
                 prompts.observeFullById(id),
                 groups.observeByScope(GroupScope.PROMPT)
@@ -466,7 +465,6 @@ class PromptDetailViewModel(
 
     fun copy(label: String, value: String) {
         com.boxkey.vault.ui.copyToClipboard(app, label, value)
-        viewModelScope.launch { prompts.touch(currentId) }
     }
 
     fun togglePin() {

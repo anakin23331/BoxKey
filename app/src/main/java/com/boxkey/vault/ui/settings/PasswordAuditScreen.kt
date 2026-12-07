@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +71,17 @@ import com.boxkey.vault.ui.components.BkPill
 import com.boxkey.vault.ui.components.BkSectionLabel
 import com.boxkey.vault.ui.components.PillStyle
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.DotMatrixDensity
+import com.boxkey.vault.ui.theme.DotMatrixTone
+import com.boxkey.vault.ui.theme.DotMatrixVariant
+import com.boxkey.vault.ui.theme.MarathonCardStrip
+import com.boxkey.vault.ui.theme.MarathonCheckerAnchor
+import com.boxkey.vault.ui.theme.MarathonCrtViewport
+import com.boxkey.vault.ui.theme.MarathonDotMatrix
+import com.boxkey.vault.ui.theme.MarathonNumberTicker
+import com.boxkey.vault.ui.theme.MarathonScrambleText
+import com.boxkey.vault.ui.theme.MarathonSplitBadge
+import com.boxkey.vault.ui.theme.MarathonVaultCard
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.vault.VaultSession
 import kotlin.math.roundToInt
@@ -82,16 +94,19 @@ import kotlin.math.roundToInt
 @Composable
 fun PasswordAuditScreen(vault: VaultSession, nav: NavController) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
 
     val accountsFlow = remember(vault) { vault.accounts.observeAll("", null, GroupFilter.ALL) }
     val accounts by accountsFlow.collectAsState(initial = null)
     val report = remember(accounts) { accounts?.let { list -> PasswordAudit.analyze(list.map { it.entry }) } }
 
     Scaffold(
-        containerColor = c.background,
+        containerColor = if (isMarathon) Color.Transparent else c.background,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (isMarathon) Color.Transparent else c.background
+                ),
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(
@@ -102,13 +117,28 @@ fun PasswordAuditScreen(vault: VaultSession, nav: NavController) {
                     }
                 },
                 title = {
-                    Text(
-                        stringResource(R.string.audit_title),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.4).sp,
-                        color = c.textPrimary
-                    )
+                    if (isMarathon) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MarathonCheckerAnchor(size = 18.dp, tint = c.accent, borderColor = c.borderStrong)
+                            MarathonScrambleText(
+                                text = stringResource(R.string.audit_title),
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = c.textPrimary
+                            )
+                        }
+                    } else {
+                        Text(
+                            stringResource(R.string.audit_title),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp,
+                            color = c.textPrimary
+                        )
+                    }
                 }
             )
         }
@@ -121,11 +151,33 @@ fun PasswordAuditScreen(vault: VaultSession, nav: NavController) {
             // accounts == null 才是真正的首帧加载；空库由 totalActive == 0 区分。
             if (accounts == null || report == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        color = c.accent,
-                        strokeWidth = 2.5.dp
-                    )
+                    if (isMarathon) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MarathonCrtViewport(Modifier.size(96.dp)) {
+                                MarathonDotMatrix(
+                                    variant = DotMatrixVariant.MEMORY,
+                                    size = 78.dp,
+                                    tone = DotMatrixTone.PRIMARY
+                                )
+                            }
+                            Text(
+                                text = "AUDITING VAULT // LOCAL",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = c.monoFamily,
+                                color = c.accent
+                            )
+                        }
+                    } else {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            color = c.accent,
+                            strokeWidth = 2.5.dp
+                        )
+                    }
                 }
             } else {
                 AuditContent(report = report, nav = nav)
@@ -312,6 +364,80 @@ private fun AuditOverviewCard(report: PasswordAuditReport) {
         }
     }
 
+    if (BkTheme.isMarathon) {
+        val strip = when {
+            score >= 80 -> MarathonCardStrip.MINT
+            score >= 50 -> MarathonCardStrip.VOLT
+            else -> MarathonCardStrip.DANGER
+        }
+        MarathonVaultCard(
+            strip = strip,
+            code = "162S // SECURITY_AUDIT",
+            title = headline,
+            badge = { MarathonSplitBadge(label = statusText, pixelGlyphSeed = 1) },
+            footerCaption = "LOCAL_CRYPTO // ZERO_NETWORK",
+            reticleSymbol = "+",
+            bodyPadding = 14.dp
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HealthGauge(
+                    score = score,
+                    tint = tint,
+                    modifier = Modifier.size(96.dp)
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "INTEGRITY // ${score}%",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = c.monoFamily,
+                        letterSpacing = 0.8.sp,
+                        color = tint
+                    )
+                    Text(
+                        text = stringResource(R.string.audit_summary, report.totalActive),
+                        fontSize = 12.sp,
+                        fontFamily = c.monoFamily,
+                        color = c.textSecondary,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val hasEmpty = report.emptyAccounts.isNotEmpty()
+                RiskStatTile(
+                    label = stringResource(R.string.audit_stat_empty),
+                    value = "${report.emptyAccounts.size}",
+                    valueColor = if (hasEmpty) c.danger else c.textTertiary,
+                    containerColor = if (hasEmpty) c.dangerSoft else c.background,
+                    modifier = Modifier.weight(1f)
+                )
+                val hasWeak = report.weakAccounts.isNotEmpty()
+                RiskStatTile(
+                    label = stringResource(R.string.audit_stat_weak),
+                    value = "${report.weakAccounts.size}",
+                    valueColor = if (hasWeak) c.warn else c.textTertiary,
+                    containerColor = if (hasWeak) c.warnSoft else c.background,
+                    modifier = Modifier.weight(1f)
+                )
+                val hasReused = report.reusedAccountCount > 0
+                RiskStatTile(
+                    label = stringResource(R.string.audit_stat_reused),
+                    value = "${report.reusedAccountCount}",
+                    valueColor = if (hasReused) c.warn else c.textTertiary,
+                    containerColor = if (hasReused) c.warnSoft else c.background,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        return
+    }
+
     BkGroupCard(contentPadding = PaddingValues(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             HealthGauge(
@@ -376,11 +502,52 @@ private fun AuditOverviewCard(report: PasswordAuditReport) {
     }
 }
 
-/** 86dp 圆环健康度仪表盘：底环 + 顺时针进度弧，中心等宽粗体分数。 */
+/** 86dp 健康度仪表盘：经典为顺时针进度弧；Marathon 1:1 复刻 `dither-ring` 径向 CRT 点阵仪表盘 + NumberTicker。 */
 @Composable
 private fun HealthGauge(score: Int, tint: Color, modifier: Modifier = Modifier) {
     val c = BkTheme.colors
     val clamped = score.coerceIn(0, 100)
+
+    if (BkTheme.isMarathon) {
+        val tone = when {
+            clamped >= 80 -> DotMatrixTone.SUCCESS
+            clamped >= 50 -> DotMatrixTone.WARNING
+            else -> DotMatrixTone.DANGER
+        }
+        MarathonCrtViewport(
+            modifier = modifier.size(96.dp),
+            borderColor = tint.copy(alpha = 0.7f),
+            showCornerPlus = false
+        ) {
+            MarathonDotMatrix(
+                variant = DotMatrixVariant.DITHER_RING,
+                size = 88.dp,
+                tone = tone,
+                density = DotMatrixDensity.MEDIUM,
+                progress = clamped.toFloat(),
+                crt = false
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                MarathonNumberTicker(
+                    targetValue = clamped,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFFF4F6F0),
+                    flashColor = tint
+                )
+                Text(
+                    text = if (clamped >= 80) "OK" else "AUDIT",
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = c.monoFamily,
+                    letterSpacing = 0.9.sp,
+                    color = Color.White.copy(alpha = 0.65f)
+                )
+            }
+        }
+        return
+    }
+
     val progress by animateFloatAsState(
         targetValue = clamped / 100f,
         animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
@@ -455,10 +622,20 @@ private fun RiskStatTile(
     caption: String? = null
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     Column(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(containerColor)
+            .then(
+                if (isMarathon) {
+                    Modifier
+                        .background(c.surfaceElevated)
+                        .border(1.dp, valueColor.copy(alpha = 0.45f))
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(containerColor)
+                }
+            )
             .padding(horizontal = 10.dp, vertical = 10.dp)
     ) {
         Text(

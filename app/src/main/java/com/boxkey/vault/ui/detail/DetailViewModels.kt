@@ -107,7 +107,6 @@ class AccountDetailViewModel(
         currentId = id
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            accounts.touch(id) // 查看详情计入最近使用（PRD 3.3）
             combine(
                 accounts.observeFullById(id),
                 groups.observeByScope(GroupScope.ACCOUNT),
@@ -141,18 +140,13 @@ class AccountDetailViewModel(
         val siblings: List<AccountSibling>
     )
 
-    /** 内嵌 2FA 的复制：写剪贴板并同时记录 2FA / 账号的最近使用时间。 */
-    fun copyTotp(code: String, totpId: Long) {
+    /** 内嵌 2FA 的复制：写剪贴板，保持列表原有位置不变。 */
+    fun copyTotp(code: String, @Suppress("UNUSED_PARAMETER") totpId: Long) {
         copyToClipboard(app, "验证码", code)
-        viewModelScope.launch {
-            totps.touch(totpId)
-            accounts.touch(currentId)
-        }
     }
 
     fun copy(label: String, value: String, sensitive: Boolean = true) {
         copyToClipboard(app, label, value, sensitive)
-        viewModelScope.launch { accounts.touch(currentId) }
     }
 
     /** 删除单条历史密码（v10）：删完由 observeFullById 自动回流刷新列表。 */
@@ -505,7 +499,6 @@ class AiConfigDetailViewModel(
         if (currentId == id && _ui.value.data != null) return
         currentId = id
         viewModelScope.launch {
-            aiConfigs.touch(id)
             combine(aiConfigs.observeFullById(id), groups.observeByScope(GroupScope.AI)) { w, allGroups ->
                 // 分组名实时跟随分组重命名 / 删除（删除后返回 null）
                 w to allGroups.firstOrNull { it.id == w?.entry?.groupId }?.name
@@ -694,12 +687,10 @@ class AiConfigDetailViewModel(
     /** 复制脱敏诊断报告（绝对不包含任何 API Key 明文）。 */
     fun copyDiagnosticReport(report: ConnectivityTester.ProbeReport) {
         copyToClipboard(app, "连通性诊断报告", formatSanitizedReport(report), sensitive = false)
-        viewModelScope.launch { aiConfigs.touch(currentId) }
     }
 
     fun copy(label: String, value: String) {
         copyToClipboard(app, label, value)
-        viewModelScope.launch { aiConfigs.touch(currentId) }
     }
 
     fun togglePin() {

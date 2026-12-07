@@ -46,6 +46,8 @@ import com.boxkey.vault.ui.components.BkEmpty
 import com.boxkey.vault.ui.components.BkQrGlyph
 import com.boxkey.vault.ui.copyToClipboard
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.BurstVariant
+import com.boxkey.vault.ui.theme.MarathonActionSlab
 import com.boxkey.vault.ui.theme.tactileClickable
 
 /* ============ 四个 Tab 的列表主体（空态 + LazyColumn，卡片复用 HomeListCards） ============ */
@@ -136,9 +138,9 @@ internal fun AccountTabContent(
                                 selected = w.entry.id in selectedIds,
                                 onToggleSelect = { vm.toggleSelect(w.entry.id) },
                                 onOpen = { nav.navigate("account/detail/${w.entry.id}") },
+                                // 复制后保持条目原有位置，不刷新 lastUsedAt 避免卡片跳到顶部打断节奏
                                 onCopyPassword = {
                                     copyToClipboard(app, clipPasswordLabel, w.entry.password)
-                                    vm.touchAccount(w.entry.id)
                                 },
                                 onLongClick = { onLongClick(toActionTarget(w)) }
                             )
@@ -241,10 +243,10 @@ internal fun AiTabContent(
                         selected = w.entry.id in selectedIds,
                         onToggleSelect = { vm.toggleSelect(w.entry.id) },
                         onOpen = { nav.navigate("ai/detail/${w.entry.id}") },
+                        // 复制后保持条目原有位置，不刷新 lastUsedAt
                         onCopyFirstKey = w.keys.firstOrNull()?.apiKey?.takeIf { it.isNotBlank() }?.let { key ->
                             {
                                 copyToClipboard(app, clipApiKeyLabel, key)
-                                vm.touchAi(w.entry.id)
                             }
                         },
                         onLongClick = {
@@ -398,43 +400,83 @@ internal fun TotpTabContent(
                 }
             } else {
                 {
+                    val isMarathon = BkTheme.isMarathon
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(c.accent)
-                                .tactileClickable(pressedScale = 0.95f, haptic = true) {
-                                    nav.navigate("totp/scan?fromHome=true")
+                        if (isMarathon) {
+                            MarathonActionSlab(
+                                onClick = { nav.navigate("totp/scan?fromHome=true") },
+                                backgroundColor = c.accent,
+                                borderColor = c.accent,
+                                burstColor = c.onAccent,
+                                burstVariant = BurstVariant.SHARDS
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    BkQrGlyph(tint = c.onAccent, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        stringResource(R.string.home_totp_scan_qr),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = c.onAccent
+                                    )
                                 }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            BkQrGlyph(tint = c.onAccent, modifier = Modifier.size(16.dp))
-                            Text(
-                                stringResource(R.string.home_totp_scan_qr),
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = c.onAccent
-                            )
-                        }
-                        Row(
-                            Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(c.surface)
-                                .border(0.75.dp, c.borderStrong, RoundedCornerShape(12.dp))
-                                .tactileClickable(pressedScale = 0.95f, haptic = true) {
-                                    nav.navigate("totp/edit")
-                                }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                stringResource(R.string.home_totp_manual_input),
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = c.textPrimary
-                            )
+                            }
+                            MarathonActionSlab(
+                                onClick = { nav.navigate("totp/edit") },
+                                backgroundColor = c.surfaceElevated,
+                                borderColor = c.borderStrong,
+                                burstColor = c.accent,
+                                burstVariant = BurstVariant.RETICLE
+                            ) {
+                                Text(
+                                    stringResource(R.string.home_totp_manual_input),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = c.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                            }
+                        } else {
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(c.accent)
+                                    .tactileClickable(pressedScale = 0.95f, haptic = true) {
+                                        nav.navigate("totp/scan?fromHome=true")
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                BkQrGlyph(tint = c.onAccent, modifier = Modifier.size(16.dp))
+                                Text(
+                                    stringResource(R.string.home_totp_scan_qr),
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.onAccent
+                                )
+                            }
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(c.surface)
+                                    .border(0.75.dp, c.borderStrong, RoundedCornerShape(12.dp))
+                                    .tactileClickable(pressedScale = 0.95f, haptic = true) {
+                                        nav.navigate("totp/edit")
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    stringResource(R.string.home_totp_manual_input),
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = c.textPrimary
+                                )
+                            }
                         }
                     }
                 }
@@ -456,9 +498,9 @@ internal fun TotpTabContent(
                         selectionMode = selectionMode,
                         selected = entry.id in selectedIds,
                         onToggleSelect = { vm.toggleSelect(entry.id) },
+                        // 复制后保持条目原有位置，不刷新 lastUsedAt
                         onCopy = {
                             copyToClipboard(app, clipCodeLabel, it)
-                            vm.touchTotp(entry.id)
                         },
                         onMenu = {
                             onLongClick(

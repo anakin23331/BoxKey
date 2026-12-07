@@ -13,6 +13,15 @@
 
     <!-- ===== Appearance ===== -->
     <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_ui_style">UI style</string>
+    <string name="settings_ui_style_classic">Classic</string>
+    <string name="settings_ui_style_marathon">Marathon</string>
+    <string name="settings_marathon_palette">Marathon palette</string>
+    <string name="settings_marathon_volt">Acid Volt</string>
+    <string name="settings_marathon_ether">Orbital Ether</string>
+    <string name="settings_marathon_standby">Blueprint</string>
+    <string name="settings_marathon_alarm">NuCal Red</string>
+    <string name="settings_marathon_spec">Swiss Paper</string>
     <string name="settings_theme_mode">Theme</string>
     <string name="settings_theme_system">Follow system</string>
     <string name="settings_theme_light">Light</string>

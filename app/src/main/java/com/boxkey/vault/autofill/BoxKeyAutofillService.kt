@@ -3,6 +3,7 @@ package com.boxkey.vault.autofill
 import android.content.Context
 import android.content.IntentSender
 import android.os.Build
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Parcelable
 import android.service.autofill.AutofillService
@@ -12,6 +13,7 @@ import android.service.autofill.FillResponse
 import android.service.autofill.SaveCallback
 import android.service.autofill.SaveInfo
 import android.service.autofill.SaveRequest
+import android.view.autofill.AutofillId
 import android.view.inputmethod.InlineSuggestionsRequest
 import androidx.annotation.RequiresApi
 import com.boxkey.vault.BoxKeyApp
@@ -30,12 +32,19 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /** 跨域 iframe 表单的兜底入口标题（下拉菜单版）：明示「这不是普通推荐，请先核对」。 */
 private const val CROSS_ORIGIN_TITLE = "检测到跨域表单 · 核对后填充"
 
 /** 跨域 iframe 表单的兜底入口短标题（键盘内联芯片只有一行位置）。 */
 private const val CROSS_ORIGIN_TITLE_SHORT = "跨域核对"
+
+/** 浏览器签名核验结果的缓存有效期（毫秒）。 */
+private const val BROWSER_TRUST_TTL_MS = 30_000L
+
+/** 缓存条目上限，超出时清理过期项。 */
+private const val MAX_BROWSER_TRUST_CACHE = 32
 
 /**
  * 密盒的自动填充服务（v0.14.0）。
@@ -84,6 +93,25 @@ class BoxKeyAutofillService : AutofillService() {
      */
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /**
+     * 浏览器签名核验结果的轻量 TTL 缓存。
+     *
+     * `BrowserSignatureVerifier.verifyBrowser` 需要查 PackageManager（签名 / 系统应用判定），
+     * 在每次聚焦时都同步跑一遍会显著抬高首次响应延迟，导致响应晚到、与用户输入撞车
+     * （Bug 2 的诱因之一）。这里缓存 30 秒，key 含包名 + 受信浏览器集合与证书指纹集合本身
+     * （值相等语义，不用 `hashCode()`，彻底杜绝碰撞），配置一改 key 立即变化，不会用到过期结论。
+     * `onDestroy()` 清空。
+     */
+    private val browserTrustCache =
+        ConcurrentHashMap<BrowserTrustKey, Pair<Long, VerificationTier>>()
+
+    /** 浏览器信任缓存的 key：用值相等语义，绝不依赖 `hashCode()` 防止碰撞。 */
+    private data class BrowserTrustKey(
+        val pkg: String,
+        val extraBrowsers: Set<String>,
+        val customCertPins: Map<String, String>
+    )
+
     /* ============================== 填充 ============================== */
 
     override fun onFillRequest(
@@ -97,6 +125,12 @@ class BoxKeyAutofillService : AutofillService() {
             return
         }
 
+        // 必须在 Binder 线程同步读完这些标志：`FillRequest` 在回调返回后即可被系统回收。
+        val isManualRequest = (request.flags and FillRequest.FLAG_MANUAL_REQUEST) != 0
+        val isCompatModeRequest =
+            (request.flags and FillRequest.FLAG_COMPATIBILITY_MODE_REQUEST) != 0
+        val fillContextCount = request.fillContexts.size
+
         val parsed = runCatching { AssistStructureParser.parse(structure, ignoreFocusFilter = false) }
             .getOrElse { ParsedAutofillStructure() }
         // 没有任何可填字段，或来源就是系统界面 / 我们自己 —— 直接静默，不弹任何填充条。
@@ -105,13 +139,23 @@ class BoxKeyAutofillService : AutofillService() {
             return
         }
 
+        // Bug 2：用户正在用户名/验证码框里连续打字时，抑制重新弹出与重建建议，
+        // 避免抢焦点、打断输入法、吞掉首字。
+        val suppressInteractive = AutofillFillPolicy.shouldSuppressInteractiveSuggestions(
+            isManualRequest = isManualRequest,
+            isCompatModeRequest = isCompatModeRequest,
+            fillContextCount = fillContextCount,
+            focusedRole = parsed.focusedRole,
+            focusedText = parsed.focusedText
+        )
+
         // Android 11+ 的内联建议槽位：必须在当前（Binder）线程同步构造并固定在本次请求上，
         // 不能把 `FillRequest` 带进协程 —— 系统在回调返回后即可回收它。
-        val inlineChips = createInlineChipBuilder(request)
+        val inlineChips = if (suppressInteractive) null else createInlineChipBuilder(request)
 
         val job = serviceScope.launch {
             val response: FillResponse? = try {
-                buildFillResponse(parsed, inlineChips)
+                buildFillResponse(parsed, inlineChips, suppressInteractive)
             } catch (e: CancellationException) {
                 // 系统侧取消（用户切走 / 超时）：不要回调，也不要吞掉取消语义。
                 throw e
@@ -132,7 +176,8 @@ class BoxKeyAutofillService : AutofillService() {
      */
     private suspend fun buildFillResponse(
         parsed: ParsedAutofillStructure,
-        inlineChips: InlineChipBuilder?
+        inlineChips: InlineChipBuilder?,
+        suppressInteractive: Boolean = false
     ): FillResponse? {
         val container = (applicationContext as BoxKeyApp).container
 
@@ -169,17 +214,22 @@ class BoxKeyAutofillService : AutofillService() {
             // 还没建库：不引导、不打扰，用户可能只是想登录别的服务。
             VaultState.NeedsSetup -> null
             // initialize() 失败或并发中仍停在 Loading：按锁定态给「解锁」入口即可。
-            VaultState.Loading -> buildLockedResponse(parsed, appLabel, savePromptEnabled, trust, inlineChips)
-            is VaultState.Locked -> buildLockedResponse(parsed, appLabel, savePromptEnabled, trust, inlineChips)
+            VaultState.Loading -> buildLockedResponse(
+                parsed, appLabel, savePromptEnabled, trust, inlineChips, suppressInteractive
+            )
+            is VaultState.Locked -> buildLockedResponse(
+                parsed, appLabel, savePromptEnabled, trust, inlineChips, suppressInteractive
+            )
             is VaultState.Unlocked -> buildUnlockedResponse(
                 state,
                 parsed,
                 appLabel,
                 sourceHint,
                 savePromptEnabled,
+                trust,
                 extraBrowsers,
-                customCertPins,
-                inlineChips
+                inlineChips,
+                suppressInteractive
             )
         }
     }
@@ -224,17 +274,44 @@ class BoxKeyAutofillService : AutofillService() {
             raw == AutofillMatcher.OriginTrust.TRUSTED_BROWSER_LOCAL_HTTP
         if (!browserTrust) return raw
 
-        val tier = BrowserSignatureVerifier.verifyBrowser(
-            this,
-            parsed.appPackage,
-            extraBrowsers,
-            customCertPins
-        )
+        val tier = verifiedBrowserTier(parsed.appPackage, extraBrowsers, customCertPins)
         return if (tier != VerificationTier.UNVERIFIED) {
             raw
         } else {
             AutofillMatcher.OriginTrust.EMBEDDED_WEBVIEW_IN_APP
         }
+    }
+
+    /**
+     * 带 30 秒 TTL 缓存的浏览器签名核验。
+     *
+     * 缓存只对同一「包名 + 受信浏览器集合 + 证书指纹集合」组合有效：任何配置变化都会
+     * 让 key 变化，绝不会复用旧结论把伪冒浏览器误判为已核验。
+     */
+    private fun verifiedBrowserTier(
+        pkg: String?,
+        extraBrowsers: Set<String>,
+        customCertPins: Map<String, String>
+    ): VerificationTier {
+        val key = BrowserTrustKey(
+            pkg = pkg.orEmpty(),
+            extraBrowsers = extraBrowsers,
+            customCertPins = customCertPins
+        )
+        val now = System.currentTimeMillis()
+        browserTrustCache[key]?.let { (cachedAt, tier) ->
+            if (now - cachedAt < BROWSER_TRUST_TTL_MS) return tier
+        }
+        val tier = BrowserSignatureVerifier.verifyBrowser(this, pkg, extraBrowsers, customCertPins)
+        browserTrustCache[key] = now to tier
+        // 顺手清理过期项，避免长生命周期服务里 key 无限堆积。
+        if (browserTrustCache.size > MAX_BROWSER_TRUST_CACHE) {
+            val iterator = browserTrustCache.entries.iterator()
+            while (iterator.hasNext()) {
+                if (now - iterator.next().value.first >= BROWSER_TRUST_TTL_MS) iterator.remove()
+            }
+        }
+        return tier
     }
 
     /**
@@ -288,7 +365,8 @@ class BoxKeyAutofillService : AutofillService() {
         appLabel: String?,
         savePromptEnabled: Boolean,
         trust: AutofillMatcher.OriginTrust,
-        inlineChips: InlineChipBuilder?
+        inlineChips: InlineChipBuilder?,
+        suppressInteractive: Boolean = false
     ): FillResponse? {
         // 危险协议连解锁入口都不给：用户可能在钓鱼页被诱导解锁后再交密码。
         if (isDangerousOrigin(parsed, trust)) return null
@@ -300,6 +378,16 @@ class BoxKeyAutofillService : AutofillService() {
         } else {
             listOfNotNull(parsed.usernameId, parsed.passwordId)
         }
+
+        val builder = FillResponse.Builder()
+
+        // Bug 2：用户正在打字时不添加解锁 Dataset，只保留 ignoredIds + SaveInfo/clientState，
+        // 避免下拉重新弹出抢焦点。没有任何保存价值时干脆返回 null。
+        if (suppressInteractive) {
+            val hasSaveInfo = attachSaveAndClientState(builder, parsed, savePromptEnabled, trust)
+            return if (hasSaveInfo) builder.build() else null
+        }
+
         if (fieldIds.isEmpty()) return null
 
         val subtitle = when (trust) {
@@ -324,14 +412,55 @@ class BoxKeyAutofillService : AutofillService() {
             )
         ) ?: return null
 
-        val builder = FillResponse.Builder()
         builder.addDataset(dataset)
         // 高危来源与跨域表单不挂 SaveInfo：系统保存条本身就是一次「诱导确认」，
         // 在伪冒来源上点「保存」等于替用户记住一个假站点的凭据。
-        if (savePromptEnabled && canOfferSave(parsed, trust)) {
-            buildSaveInfo(parsed)?.let { builder.setSaveInfo(it) }
-        }
+        attachSaveAndClientState(builder, parsed, savePromptEnabled, trust)
         return builder.build()
+    }
+
+    /**
+     * 统一的 `ignoredIds` + `SaveInfo` + `clientState` 挂载点（Bug 1 + Bug 2）。
+     *
+     * - `setIgnoredIds`：屏蔽地址栏 / 搜索框等非凭据节点，减少无意义的
+     *   `onFillRequest` 触发（Via 地址栏是打字期反复弹窗的主要来源）；
+     * - `SaveInfo` 与 `clientState` 必须**成对**出现：`clientState` 记录填充时锁定的
+     *   `usernameId` / `passwordId`，是 `onSaveRequest` 防串位的唯一可靠证据。
+     *
+     * @return 是否成功挂上 `SaveInfo`。
+     */
+    private fun attachSaveAndClientState(
+        builder: FillResponse.Builder,
+        parsed: ParsedAutofillStructure,
+        savePromptEnabled: Boolean,
+        trust: AutofillMatcher.OriginTrust
+    ): Boolean {
+        if (parsed.ignoredIds.isNotEmpty()) {
+            runCatching { builder.setIgnoredIds(*parsed.ignoredIds.toTypedArray()) }
+        }
+        if (!savePromptEnabled || !canOfferSave(parsed, trust)) return false
+        val saveInfo = buildSaveInfo(parsed) ?: return false
+        builder.setSaveInfo(saveInfo)
+        runCatching { builder.setClientState(buildClientState(parsed)) }
+        return true
+    }
+
+    /**
+     * 构造 `FillResponse#clientState`：**只含 `AutofillId` 与域名 / 协议**。
+     *
+     * 明文用户名与密码绝不进入 clientState —— 它会被系统 parcel 进 system_server
+     * 并在提交前一直滞留。
+     */
+    private fun buildClientState(parsed: ParsedAutofillStructure): Bundle = Bundle().apply {
+        parsed.usernameId?.let { putParcelable(AutofillContract.CLIENT_STATE_USERNAME_ID, it) }
+        parsed.passwordId?.let { putParcelable(AutofillContract.CLIENT_STATE_PASSWORD_ID, it) }
+        putBoolean(AutofillContract.CLIENT_STATE_PASSWORD_STRONG, parsed.passwordFromStrongSignal)
+        parsed.webDomain?.takeIf { it.isNotBlank() }?.let {
+            putString(AutofillContract.CLIENT_STATE_WEB_DOMAIN, it)
+        }
+        parsed.webScheme?.takeIf { it.isNotBlank() }?.let {
+            putString(AutofillContract.CLIENT_STATE_WEB_SCHEME, it)
+        }
     }
 
     /** 解锁态：2FA 动态码模式 或 账号密码模式。 */
@@ -341,21 +470,21 @@ class BoxKeyAutofillService : AutofillService() {
         appLabel: String?,
         sourceHint: String,
         savePromptEnabled: Boolean,
+        trust: AutofillMatcher.OriginTrust,
         extraBrowsers: Set<String>,
-        customCertPins: Map<String, String>,
-        inlineChips: InlineChipBuilder?
+        inlineChips: InlineChipBuilder?,
+        suppressInteractive: Boolean = false
     ): FillResponse? {
-        // 解锁态也要重新评估：免确认直出的候选完全取决于来源可信度，绝不能在
-        // 公网 HTTP / 内嵌 WebView / 伪冒浏览器上把明文密码或 2FA 码直接塞进下拉项。
-        val trust = assessVerifiedOriginTrust(parsed, extraBrowsers, customCertPins)
-
         // 只有 2FA 字段、或焦点明确停在验证码框上，才走动态码模式：
         // 登录页里那个「短信验证码」输入框不该让用户看到账号列表。
         val isOtpMode = parsed.otpId != null &&
             (parsed.focusedRole == FieldRole.OTP || !parsed.hasCredentials)
 
         return if (isOtpMode) {
-            buildOtpResponse(state, parsed, appLabel, sourceHint, trust, extraBrowsers, inlineChips)
+            buildOtpResponse(
+                state, parsed, appLabel, sourceHint, trust, extraBrowsers,
+                inlineChips, suppressInteractive
+            )
         } else {
             buildAccountResponse(
                 state,
@@ -365,7 +494,8 @@ class BoxKeyAutofillService : AutofillService() {
                 savePromptEnabled,
                 trust,
                 extraBrowsers,
-                inlineChips
+                inlineChips,
+                suppressInteractive
             )
         }
     }
@@ -378,9 +508,14 @@ class BoxKeyAutofillService : AutofillService() {
         sourceHint: String,
         trust: AutofillMatcher.OriginTrust,
         extraBrowsers: Set<String>,
-        inlineChips: InlineChipBuilder?
+        inlineChips: InlineChipBuilder?,
+        suppressInteractive: Boolean = false
     ): FillResponse? {
         val otpId = parsed.otpId ?: return null
+
+        // Bug 2：用户在验证码/邮箱框里连续打字时直接不返回任何建议，
+        // 避免每敲一个数字就重弹一次验证码列表。
+        if (suppressInteractive) return null
 
         val allTotps = state.vault.totps.observeAll("", GroupFilter.ALL).first()
         // 免确认直出：只认精确域名 / 精确包名，公网 HTTP、内嵌 WebView、伪冒浏览器一律空列表；
@@ -471,6 +606,12 @@ class BoxKeyAutofillService : AutofillService() {
             datasetCount++
         }
 
+        // Bug 1：2FA 响应同样要屏蔽地址栏 / 搜索框等非凭据节点，
+        // 否则地址栏打字仍会反复触发 onFillRequest 并重弹验证码列表。
+        if (parsed.ignoredIds.isNotEmpty()) {
+            runCatching { builder.setIgnoredIds(*parsed.ignoredIds.toTypedArray()) }
+        }
+
         return if (datasetCount > 0) builder.build() else null
     }
 
@@ -483,8 +624,20 @@ class BoxKeyAutofillService : AutofillService() {
         savePromptEnabled: Boolean,
         trust: AutofillMatcher.OriginTrust,
         extraBrowsers: Set<String>,
-        inlineChips: InlineChipBuilder?
+        inlineChips: InlineChipBuilder?,
+        suppressInteractive: Boolean = false
     ): FillResponse? {
+        val builder = FillResponse.Builder()
+
+        // Bug 2：用户正在输入框内连续打字时**不添加任何 Dataset**（哪怕没有内联槽位）。
+        // 没有 inlinePresentation 的 Dataset 会让系统在打字途中弹出 AutofillPopupWindow
+        // 抢焦点。这里必须在查金库之前短路：系统会继续使用首次聚焦时已下发的建议过滤，
+        // 绝不会重建/弹出新窗，同时响应延迟 < 1ms。
+        if (suppressInteractive) {
+            val hasSaveInfo = attachSaveAndClientState(builder, parsed, savePromptEnabled, trust)
+            return if (hasSaveInfo) builder.build() else null
+        }
+
         val allAccounts = state.vault.accounts
             .observeAll("", null, GroupFilter.ALL)
             .first()
@@ -506,7 +659,6 @@ class BoxKeyAutofillService : AutofillService() {
             )
         }
 
-        val builder = FillResponse.Builder()
         var addedCount = 0
 
         // 内联槽位只有 1 格时把首条匹配账号直接嵌到键盘上；≥2 格时给兜底按钮留 1 格。
@@ -539,47 +691,44 @@ class BoxKeyAutofillService : AutofillService() {
             }
         }
 
-        val fallbackTitle = when {
-            // 跨域 iframe：页面主体与表单来源不一致，入口文案直接要求核对。
-            parsed.crossOriginDetected -> CROSS_ORIGIN_TITLE
-            trust == AutofillMatcher.OriginTrust.UNTRUSTED_PUBLIC_HTTP -> "不安全 HTTP 连接 · 核对后填充"
-            trust == AutofillMatcher.OriginTrust.EMBEDDED_WEBVIEW_IN_APP -> "应用内嵌网页 · 核对后填充"
-            else -> if (addedCount == 0) "在密盒中选择账号…" else "搜索密盒中的其他账号…"
-        }
+        // 打字期不挂兜底认证入口：它就是「重弹下拉」的来源。
+        if (!suppressInteractive) {
+            val fallbackTitle = when {
+                // 跨域 iframe：页面主体与表单来源不一致，入口文案直接要求核对。
+                parsed.crossOriginDetected -> CROSS_ORIGIN_TITLE
+                trust == AutofillMatcher.OriginTrust.UNTRUSTED_PUBLIC_HTTP -> "不安全 HTTP 连接 · 核对后填充"
+                trust == AutofillMatcher.OriginTrust.EMBEDDED_WEBVIEW_IN_APP -> "应用内嵌网页 · 核对后填充"
+                else -> if (addedCount == 0) "在密盒中选择账号…" else "搜索密盒中的其他账号…"
+            }
 
-        val fallback = AutofillContract.buildAuthDataset(
-            this@BoxKeyAutofillService,
-            title = fallbackTitle,
-            subtitle = fallbackSubtitle(trust, parsed, appLabel, sourceHint),
-            fieldIds = listOfNotNull(parsed.usernameId, parsed.passwordId),
-            intentSender = buildPickIntentSender(parsed, appLabel, isOtpMode = false, locked = false),
-            inlinePresentation = inlineChips?.next(
-                title = when {
-                    parsed.crossOriginDetected -> CROSS_ORIGIN_TITLE_SHORT
-                    trust == AutofillMatcher.OriginTrust.UNTRUSTED_PUBLIC_HTTP -> "HTTP 核对填充"
-                    trust == AutofillMatcher.OriginTrust.EMBEDDED_WEBVIEW_IN_APP -> "内嵌页核对填充"
-                    else -> if (addedCount == 0) "在密盒中选择" else "更多账号"
-                },
-                subtitle = "",
-                // 仅当已有直接匹配的账号芯片时才固定为尾部图标；否则作为普通芯片展示完整文案
-                pinned = addedCount > 0,
-                reserveTrailing = 0
+            val fallback = AutofillContract.buildAuthDataset(
+                this@BoxKeyAutofillService,
+                title = fallbackTitle,
+                subtitle = fallbackSubtitle(trust, parsed, appLabel, sourceHint),
+                fieldIds = listOfNotNull(parsed.usernameId, parsed.passwordId),
+                intentSender = buildPickIntentSender(parsed, appLabel, isOtpMode = false, locked = false),
+                inlinePresentation = inlineChips?.next(
+                    title = when {
+                        parsed.crossOriginDetected -> CROSS_ORIGIN_TITLE_SHORT
+                        trust == AutofillMatcher.OriginTrust.UNTRUSTED_PUBLIC_HTTP -> "HTTP 核对填充"
+                        trust == AutofillMatcher.OriginTrust.EMBEDDED_WEBVIEW_IN_APP -> "内嵌页核对填充"
+                        else -> if (addedCount == 0) "在密盒中选择" else "更多账号"
+                    },
+                    subtitle = "",
+                    // 仅当已有直接匹配的账号芯片时才固定为尾部图标；否则作为普通芯片展示完整文案
+                    pinned = addedCount > 0,
+                    reserveTrailing = 0
+                )
             )
-        )
-        if (fallback != null) {
-            builder.addDataset(fallback)
-            addedCount++
-        }
-
-        var hasSaveInfo = false
-        // 只在这三类可信来源上挂保存条，且跨域表单永不挂：保存条是「用户点头即落库」，
-        // 在伪冒 / 明文 / 内嵌来源上弹出，等于诱导用户把假站点的密码写进金库。
-        if (savePromptEnabled && canOfferSave(parsed, trust)) {
-            buildSaveInfo(parsed)?.let {
-                builder.setSaveInfo(it)
-                hasSaveInfo = true
+            if (fallback != null) {
+                builder.addDataset(fallback)
+                addedCount++
             }
         }
+
+        // 只在这三类可信来源上挂保存条，且跨域表单永不挂：保存条是「用户点头即落库」，
+        // 在伪冒 / 明文 / 内嵌来源上弹出，等于诱导用户把假站点的密码写进金库。
+        val hasSaveInfo = attachSaveAndClientState(builder, parsed, savePromptEnabled, trust)
 
         return if (addedCount > 0 || hasSaveInfo) builder.build() else null
     }
@@ -608,28 +757,65 @@ class BoxKeyAutofillService : AutofillService() {
     /* ============================== 保存 ============================== */
 
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
-        val structure = request.fillContexts.lastOrNull()?.structure
-        if (structure == null) {
+        // Bug 1：必须解析**全部** FillContext，而不是只看最后一个。
+        // 两步登录 / 提交后跳转时，最后一个 Context 里的密码框往往已被站点清空，
+        // 只看它就会把邮箱当密码保存。
+        val contexts = request.fillContexts
+        if (contexts.isEmpty()) {
             callback.onSuccess()
             return
         }
 
-        // 提交时焦点通常已经跳到「登录」按钮上，必须忽略焦点过滤才能找回刚填完的字段。
-        val parsed = runCatching { AssistStructureParser.parse(structure, ignoreFocusFilter = true) }
-            .getOrElse { ParsedAutofillStructure() }
-        // 没有密码明文的提交一律不处理：空表单 / 只改了用户名都不该触发保存流程。
-        val password = parsed.passwordText?.takeIf { it.isNotBlank() } ?: run {
+        val snapshots = contexts.map { context ->
+            // 提交时焦点通常已经跳到「登录」按钮上，必须关闭焦点门禁才能找回字段；
+            // includeFieldTexts = true 才能按 id 精确合并各字段值。
+            val parsed = runCatching {
+                AssistStructureParser.parse(
+                    context.structure,
+                    ignoreFocusFilter = true,
+                    includeFieldTexts = true
+                )
+            }.getOrElse { ParsedAutofillStructure() }
+            SaveContextSnapshot<AutofillId>(
+                appPackage = parsed.appPackage,
+                webDomain = parsed.webDomain,
+                webScheme = parsed.webScheme,
+                usernameId = parsed.usernameId,
+                passwordId = parsed.passwordId,
+                usernameText = parsed.usernameText,
+                passwordText = parsed.passwordText,
+                passwordFromStrongSignal = parsed.passwordFromStrongSignal,
+                crossOriginDetected = parsed.crossOriginDetected,
+                fieldTextsById = parsed.fieldTextsById
+            )
+        }
+
+        // clientState 是填充时写下的固定绑定：只含 id 与站点信息，绝无明文。
+        val clientStateIds = readClientStateIds(request)
+        val resolved = AutofillSaveResolver.resolve(snapshots, clientStateIds) ?: run {
+            // 防串位 / 掩码 / 包装节点重复等任何可疑情况：静默放弃，绝不把邮箱塞进密码栏。
             callback.onSuccess()
             return
         }
-        if (isIgnoredPackage(parsed.appPackage)) {
+
+        val appPackage = resolved.appPackage ?: snapshots.lastOrNull()?.appPackage
+        if (isIgnoredPackage(appPackage)) {
             callback.onSuccess()
             return
         }
+
+        val parsed = ParsedAutofillStructure(
+            appPackage = appPackage,
+            webDomain = resolved.webDomain,
+            webScheme = resolved.webScheme,
+            usernameText = resolved.username,
+            passwordText = resolved.password,
+            crossOriginDetected = resolved.crossOriginDetected
+        )
 
         serviceScope.launch {
             try {
-                handleSaveRequest(parsed, password, callback)
+                handleSaveRequest(parsed, resolved.password, callback)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -637,6 +823,26 @@ class BoxKeyAutofillService : AutofillService() {
                 callback.onSuccess()
             }
         }
+    }
+
+    /**
+     * 解析 `FillResponse#clientState` 里的字段绑定。
+     *
+     * 只读 `AutofillId` 与域名/协议；即使 clientState 缺失或被污染，也只会导致
+     * [AutofillSaveResolver] 走启发式通道，不会读到任何明文。
+     */
+    private fun readClientStateIds(request: SaveRequest): ClientStateIds<AutofillId>? {
+        val state = runCatching { request.clientState }.getOrNull() ?: return null
+        return ClientStateIds(
+            usernameId = state.getAutofillIdCompat(AutofillContract.CLIENT_STATE_USERNAME_ID),
+            passwordId = state.getAutofillIdCompat(AutofillContract.CLIENT_STATE_PASSWORD_ID),
+            webDomain = state.getString(AutofillContract.CLIENT_STATE_WEB_DOMAIN),
+            webScheme = state.getString(AutofillContract.CLIENT_STATE_WEB_SCHEME),
+            passwordFromStrongSignal = state.getBoolean(
+                AutofillContract.CLIENT_STATE_PASSWORD_STRONG,
+                false
+            )
+        )
     }
 
     private suspend fun handleSaveRequest(
@@ -717,6 +923,7 @@ class BoxKeyAutofillService : AutofillService() {
     override fun onDestroy() {
         // 服务销毁后所有在途请求都失去意义：取消协程，避免回调打到已释放的 callback 上。
         serviceScope.cancel()
+        browserTrustCache.clear()
         super.onDestroy()
     }
 

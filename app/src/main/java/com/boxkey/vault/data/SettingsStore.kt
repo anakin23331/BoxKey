@@ -7,11 +7,26 @@ import com.boxkey.vault.crypto.PasswordOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** 外观模式：跟随系统 / 浅色 / 深色。 */
+/** 外观模式：跟随系统 / 浅色 / 深色（经典密盒风格使用）。 */
 enum class ThemeMode(val label: String, val subtitle: String) {
     SYSTEM("跟随系统", "自动匹配系统浅色与深色外观"),
     LIGHT("浅色模式", "明亮克制的浅灰与纯白层次"),
     DARK("深色模式", "低眩光深曜石配色，适合暗光环境")
+}
+
+/** 界面视觉风格：经典密盒（默认） / 失落星船 Marathon UESC-UI v2.0。 */
+enum class UiStyle {
+    CLASSIC,
+    MARATHON
+}
+
+/** 失落星船 Marathon 原版五套工业色板：VOLT / ETHER / STANDBY / NUCAL / PAPER。 */
+enum class MarathonTheme(val code: String, val isDark: Boolean) {
+    VOLT("VOLT", true),
+    ETHER("ETHER", true),
+    STANDBY("STANDBY", true),
+    ALARM("NUCAL", true),
+    SPEC("PAPER", false)
 }
 
 /** 应用界面语言：跟随系统 / 简体中文 / English。 */
@@ -42,6 +57,22 @@ class SettingsStore(context: Context) {
         } ?: ThemeMode.SYSTEM
     )
     val themeMode: StateFlow<ThemeMode> = _themeMode
+
+    /** 界面风格配置：默认 CLASSIC，切到 MARATHON 后全站切换为 1:1 失落星船工业点阵视觉与动效。 */
+    private val _uiStyle = MutableStateFlow(
+        prefs.getString(KEY_UI_STYLE, null)?.let { value ->
+            runCatching { UiStyle.valueOf(value) }.getOrDefault(UiStyle.CLASSIC)
+        } ?: UiStyle.CLASSIC
+    )
+    val uiStyle: StateFlow<UiStyle> = _uiStyle
+
+    /** Marathon 风格色板偏好：默认 VOLT（酸性伏特），非法/脏值安全回退 VOLT。 */
+    private val _marathonTheme = MutableStateFlow(
+        prefs.getString(KEY_MARATHON_THEME, null)?.let { value ->
+            runCatching { MarathonTheme.valueOf(value) }.getOrDefault(MarathonTheme.VOLT)
+        } ?: MarathonTheme.VOLT
+    )
+    val marathonTheme: StateFlow<MarathonTheme> = _marathonTheme
 
     /** 是否允许截屏/录屏；默认 false，即默认开启 FLAG_SECURE 防截屏与多任务预览泄露。 */
     private val _allowScreenshot = MutableStateFlow(prefs.getBoolean(KEY_ALLOW_SCREENSHOT, false))
@@ -141,6 +172,16 @@ class SettingsStore(context: Context) {
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
         _themeMode.value = mode
+    }
+
+    fun setUiStyle(style: UiStyle) {
+        prefs.edit().putString(KEY_UI_STYLE, style.name).apply()
+        _uiStyle.value = style
+    }
+
+    fun setMarathonTheme(theme: MarathonTheme) {
+        prefs.edit().putString(KEY_MARATHON_THEME, theme.name).apply()
+        _marathonTheme.value = theme
     }
 
     fun setAllowScreenshot(allow: Boolean) {
@@ -359,6 +400,8 @@ class SettingsStore(context: Context) {
     companion object {
         const val KEY_RELOCK = "relock_timeout_sec"
         const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_UI_STYLE = "ui_style"
+        const val KEY_MARATHON_THEME = "marathon_theme"
         const val KEY_ALLOW_SCREENSHOT = "allow_screenshot"
         const val KEY_LOCK_FAILED_ATTEMPTS = "lock_failed_attempts"
         const val KEY_LOCK_THROTTLE_UNTIL_MS = "lock_throttle_until_ms"

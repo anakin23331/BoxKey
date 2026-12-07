@@ -108,8 +108,18 @@ import com.boxkey.vault.ui.components.BkSectionLabel
 import com.boxkey.vault.ui.components.GroupPill
 import com.boxkey.vault.ui.components.PillStyle
 import com.boxkey.vault.ui.components.TagPill
+import com.boxkey.vault.ui.theme.BkAdaptiveBottomSheet
+import com.boxkey.vault.ui.theme.BkAdaptiveDialog
+import com.boxkey.vault.ui.theme.BkAdaptiveSnackbarHost
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.MarathonCardStrip
+import com.boxkey.vault.ui.theme.MarathonKeycap
+import com.boxkey.vault.ui.theme.MarathonReveal
+import com.boxkey.vault.ui.theme.MarathonRevealMode
+import com.boxkey.vault.ui.theme.MarathonScrambleText
+import com.boxkey.vault.ui.theme.MarathonSplitBadge
+import com.boxkey.vault.ui.theme.MarathonVaultCard
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.util.ImageExporter
 import com.boxkey.vault.util.PromptTemplate
@@ -172,12 +182,14 @@ fun PromptDetailScreen(vault: VaultSession, promptId: Long, nav: NavController) 
     LaunchedEffect(ui.deleted) { if (ui.deleted) nav.popBackStack() }
 
     val d = ui.data
+    val isMarathon = BkTheme.isMarathon
+    val scaffoldBg = if (isMarathon) androidx.compose.ui.graphics.Color.Transparent else c.background
     Scaffold(
-        containerColor = c.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = scaffoldBg,
+        snackbarHost = { BkAdaptiveSnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 title = { },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
@@ -190,22 +202,32 @@ fun PromptDetailScreen(vault: VaultSession, promptId: Long, nav: NavController) 
                         onClick = { vm.togglePin() }
                     )
                     Spacer(Modifier.width(4.dp))
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = c.accentSoft,
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .tactileClickable(pressedScale = 0.94f) {
-                                nav.navigate("prompt/edit?promptId=$promptId")
-                            }
-                    ) {
-                        Text(
-                            "编辑",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.accent,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                        )
+                    if (isMarathon) {
+                        Box(Modifier.padding(end = 12.dp)) {
+                            MarathonKeycap(
+                                label = "编辑",
+                                highlighted = true,
+                                onClick = { nav.navigate("prompt/edit?promptId=$promptId") }
+                            )
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = c.accentSoft,
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .tactileClickable(pressedScale = 0.94f) {
+                                    nav.navigate("prompt/edit?promptId=$promptId")
+                                }
+                        ) {
+                            Text(
+                                "编辑",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.accent,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
             )
@@ -233,26 +255,58 @@ fun PromptDetailScreen(vault: VaultSession, promptId: Long, nav: NavController) 
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // 英雄区
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BkAvatar(d.entry.title, size = 56.dp, pinned = d.entry.pinned)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            d.entry.title,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.4).sp,
-                            color = c.textPrimary
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(typeTitle, fontSize = 13.sp, color = c.textSecondary)
+                if (isMarathon) {
+                    MarathonReveal(mode = MarathonRevealMode.WIPE, replayKey = promptId) {
+                        MarathonVaultCard(
+                            strip = when (type) {
+                                PromptType.IMAGEGEN -> MarathonCardStrip.VIOLET
+                                PromptType.CUSTOM -> MarathonCardStrip.VOLT
+                                PromptType.REGULAR -> MarathonCardStrip.WHITE
+                            },
+                            active = d.entry.pinned,
+                            code = "PROMPT // ${type.name}",
+                            badge = { MarathonSplitBadge(label = pillLabel, pixelGlyphSeed = 2) },
+                            bodyPadding = 14.dp
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BkAvatar(d.entry.title, size = 50.dp, pinned = d.entry.pinned)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    MarathonScrambleText(
+                                        text = d.entry.title,
+                                        replayKey = promptId,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = c.textPrimary
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(typeTitle, fontSize = 12.sp, fontFamily = c.monoFamily, color = c.textSecondary)
+                                }
+                            }
+                        }
                     }
-                    BkPill(pillLabel, pillStyle, withDot = false)
+                } else {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BkAvatar(d.entry.title, size = 56.dp, pinned = d.entry.pinned)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                d.entry.title,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.4).sp,
+                                color = c.textPrimary
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(typeTitle, fontSize = 13.sp, color = c.textSecondary)
+                        }
+                        BkPill(pillLabel, pillStyle, withDot = false)
+                    }
                 }
 
                 if (d.tags.isNotEmpty() || ui.groupName != null) {
@@ -437,20 +491,22 @@ fun PromptDetailScreen(vault: VaultSession, promptId: Long, nav: NavController) 
     }
 
     if (confirmDelete && d != null) {
-        AlertDialog(
+        BkAdaptiveDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = c.surface,
-            title = { Text("移入回收站？", fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-            text = { Text("「${d.entry.title}」将移入回收站保留 30 天，到期后自动彻底清除。", color = c.textSecondary) },
-            confirmButton = {
-                TextButton({ vm.delete(); confirmDelete = false }) {
-                    Text("移入回收站", color = c.danger, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton({ confirmDelete = false }) { Text("取消", color = c.textSecondary) }
-            }
-        )
+            title = "移入回收站？",
+            code = "PROMPT // TRASH",
+            danger = true,
+            confirmText = "移入回收站",
+            onConfirm = { vm.delete(); confirmDelete = false },
+            dismissText = "取消"
+        ) {
+            Text(
+                "「${d.entry.title}」将移入回收站保留 30 天，到期后自动彻底清除。",
+                color = c.textSecondary,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp
+            )
+        }
     }
 }
 
@@ -508,19 +564,27 @@ private fun PromptContentCard(
             }
             // 模板含 {{变量}} 时，在复制按钮左侧提供「填空复制」入口
             if (onFillCopy != null) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(c.accentSoft)
-                        .tactileClickable(pressedScale = 0.92f, haptic = true, onClick = onFillCopy)
-                        .padding(horizontal = 9.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = "填空复制",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = c.accent
+                if (BkTheme.isMarathon) {
+                    MarathonKeycap(
+                        label = "填空复制",
+                        highlighted = true,
+                        onClick = onFillCopy
                     )
+                } else {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(c.accentSoft)
+                            .tactileClickable(pressedScale = 0.92f, haptic = true, onClick = onFillCopy)
+                            .padding(horizontal = 9.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "填空复制",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.accent
+                        )
+                    }
                 }
                 Spacer(Modifier.width(4.dp))
             }
@@ -616,33 +680,40 @@ private fun PromptFillSheet(
     onCopyRendered: (String) -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val variables = remember(content) { PromptTemplate.extractVariables(content) }
     val values = remember(content) { mutableStateMapOf<String, String>() }
     val rendered = PromptTemplate.render(content, values)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
+    BkAdaptiveBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "填空并复制",
+        code = "PROMPT // TEMPLATE",
+        subtitle = "$title · 共 ${variables.size} 个变量（留空保留原占位符）"
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 22.dp),
+                .padding(top = if (isMarathon) 12.dp else 0.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = "填空并复制",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = c.textPrimary
-                )
-                Text(
-                    text = "$title · 共 ${variables.size} 个变量（留空则保留原占位符）",
-                    fontSize = 12.5.sp,
-                    color = c.textSecondary
-                )
+            if (!isMarathon) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = "填空并复制",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c.textPrimary
+                    )
+                    Text(
+                        text = "$title · 共 ${variables.size} 个变量（留空则保留原占位符）",
+                        fontSize = 12.5.sp,
+                        color = c.textSecondary
+                    )
+                }
             }
 
             variables.forEach { varName ->
@@ -651,7 +722,7 @@ private fun PromptFillSheet(
                     onValueChange = { values[varName] = it },
                     label = { Text(varName, fontSize = 12.5.sp) },
                     maxLines = 3,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = c.accent,
                         unfocusedBorderColor = c.borderStrong,
@@ -664,11 +735,13 @@ private fun PromptFillSheet(
             }
 
             BkSectionLabel("成品预览")
+            val previewShape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp)
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(c.surfaceMuted)
+                    .clip(previewShape)
+                    .background(if (isMarathon) c.background else c.surfaceMuted)
+                    .then(if (isMarathon) Modifier.border(1.dp, c.borderStrong) else Modifier)
                     .padding(horizontal = 12.dp, vertical = 11.dp)
             ) {
                 Text(

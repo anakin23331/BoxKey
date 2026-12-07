@@ -102,14 +102,6 @@ class RelayCopyReceiver : BroadcastReceiver() {
 
         copyToClipboard(appContext, payload.label, payload.value, sensitive = true)
 
-        // 使用记录异步补写：协程只捕获 id，不把整份会话（含明文）留在后台任务里。
-        val accountId = session.accountId
-        val totpId = session.totpId.takeIf { action == RelayCopyNotification.ACTION_COPY_TOTP }
-        app.container.appScope.launch {
-            runCatching { unlocked.vault.accounts.touch(accountId) }
-            if (totpId != null) runCatching { unlocked.vault.totps.touch(totpId) }
-        }
-
         RelayCopyNotification.show(appContext, session, payload.statusText)
         toast(appContext, payload.toastText)
     }

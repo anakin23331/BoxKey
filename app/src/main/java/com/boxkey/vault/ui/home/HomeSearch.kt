@@ -206,7 +206,6 @@ internal fun GlobalSearchBody(
                     onOpen = { nav.navigate("account/detail/${w.entry.id}") },
                     onCopyPassword = {
                         copyToClipboard(app, clipPasswordLabel, w.entry.password)
-                        vm.touchAccount(w.entry.id)
                     },
                     onLongClick = {
                         onLongPress(
@@ -235,7 +234,6 @@ internal fun GlobalSearchBody(
                     onCopyFirstKey = w.keys.firstOrNull()?.apiKey?.takeIf { it.isNotBlank() }?.let { key ->
                         {
                             copyToClipboard(app, clipApiKeyLabel, key)
-                            vm.touchAi(w.entry.id)
                         }
                     },
                     onLongClick = {
@@ -288,7 +286,6 @@ internal fun GlobalSearchBody(
                     nowMs = nowMs,
                     onCopy = {
                         copyToClipboard(app, clipCodeLabel, it)
-                        vm.touchTotp(entry.id)
                     },
                     // 聚合页点卡片进「详情 / 编辑」，码的复制仍交给卡片右侧的一键复制按钮
                     onOpen = { nav.navigate("totp/edit?totpId=${entry.id}") },

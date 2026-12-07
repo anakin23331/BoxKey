@@ -16,8 +16,10 @@ import com.boxkey.vault.crypto.TotpAlgorithm
 import com.boxkey.vault.crypto.TotpGenerator
 import com.boxkey.vault.data.AppLanguage
 import com.boxkey.vault.data.GroupFilter
+import com.boxkey.vault.data.MarathonTheme
 import com.boxkey.vault.data.SettingsStore
 import com.boxkey.vault.data.ThemeMode
+import com.boxkey.vault.data.UiStyle
 import com.boxkey.vault.data.db.AccountEntry
 import com.boxkey.vault.data.db.GroupScope
 import com.boxkey.vault.data.db.TotpEntry
@@ -62,6 +64,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val relockTimeoutSec: StateFlow<Int> = container.settings.relockTimeoutSec
     val themeMode: StateFlow<ThemeMode> = container.settings.themeMode
+    val uiStyle: StateFlow<UiStyle> = container.settings.uiStyle
+    val marathonTheme: StateFlow<MarathonTheme> = container.settings.marathonTheme
     val allowScreenshot: StateFlow<Boolean> = container.settings.allowScreenshot
     val clipboardClearSec: StateFlow<Int> = container.settings.clipboardClearSec
 
@@ -109,6 +113,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setRelockTimeout(sec: Int) = container.settings.setRelockTimeoutSec(sec)
     fun setThemeMode(mode: ThemeMode) = container.settings.setThemeMode(mode)
+    fun setUiStyle(style: UiStyle) = container.settings.setUiStyle(style)
+    fun setMarathonTheme(theme: MarathonTheme) = container.settings.setMarathonTheme(theme)
     fun setAllowScreenshot(allow: Boolean) = container.settings.setAllowScreenshot(allow)
     fun setClipboardClearSec(sec: Int) = container.settings.setClipboardClearSec(sec)
     fun setAutofillSavePrompt(enabled: Boolean) = container.settings.setAutofillSavePrompt(enabled)

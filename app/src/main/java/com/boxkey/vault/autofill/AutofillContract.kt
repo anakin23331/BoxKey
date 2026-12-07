@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentSender
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Bundle
 import android.os.Parcelable
 import android.service.autofill.Dataset
 import android.service.autofill.Field
@@ -60,6 +61,27 @@ object AutofillContract {
     /** 原生 App 表单的包名与展示名。 */
     const val EXTRA_APP_PACKAGE = "boxkey_af_app_package"
     const val EXTRA_APP_LABEL = "boxkey_af_app_label"
+
+    /*
+     * `FillResponse#clientState` 的键（仅 ID 与域名/协议，**绝无任何明文**）。
+     *
+     * 系统会把 clientState 原样回传给 `onSaveRequest`，因此它是「填充时到底锁定了
+     * 哪两个节点」的唯一可靠证据：保存期虚拟 `AutofillId` 可能漂移、密码框可能被
+     * 站点清空、分类器可能把邮箱框错吸成密码框 —— 只有这里的固定绑定能防串位。
+     */
+    const val CLIENT_STATE_USERNAME_ID = "boxkey_cs_username_id"
+    const val CLIENT_STATE_PASSWORD_ID = "boxkey_cs_password_id"
+    const val CLIENT_STATE_WEB_DOMAIN = "boxkey_cs_web_domain"
+    const val CLIENT_STATE_WEB_SCHEME = "boxkey_cs_web_scheme"
+
+    /**
+     * 填充时密码框是否来自**强密码信号**（Boolean）。
+     *
+     * 提交快照可能被站点降级（密码框被换成普通文本框 / 结构丢失），此时
+     * `passwordFromStrongSignal` 会变 `false`；clientState 里这份填充时锁定的
+     * 证据能保证「无用户名 + 密码像邮箱」的合法密码不会被误拒。
+     */
+    const val CLIENT_STATE_PASSWORD_STRONG = "boxkey_cs_password_strong"
 
     /**
      * [MODE_SAVE] 进程内待保存草稿的一次性随机令牌（明文密码绝不进入 PendingIntent extras）。
@@ -396,6 +418,22 @@ fun Intent.getAutofillIdExtra(key: String): AutofillId? {
         getParcelableExtra(key, AutofillId::class.java)
     } else {
         val legacy: Parcelable? = getParcelableExtra(key)
+        legacy as? AutofillId
+    }
+}
+
+/**
+ * 兼容读取 `Bundle` 里的 [AutofillId]（用于 `FillResponse#clientState` 回读）。
+ *
+ * API 33+ 用类型安全重载，旧版回退 `getParcelable(String) as? AutofillId`，
+ * 与 [Intent.getAutofillIdExtra] 保持同一套版本分支语义。
+ */
+@Suppress("DEPRECATION") // 旧系统分支的 getParcelable(String) 在 API 33 被标记弃用
+fun Bundle.getAutofillIdCompat(key: String): AutofillId? {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        getParcelable(key, AutofillId::class.java)
+    } else {
+        val legacy: Parcelable? = getParcelable(key)
         legacy as? AutofillId
     }
 }

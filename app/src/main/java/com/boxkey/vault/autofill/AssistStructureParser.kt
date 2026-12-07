@@ -13,8 +13,9 @@ import android.view.autofill.AutofillId
  * - [usernameText] / [passwordText] 只在 `onSaveRequest` 里被读取（用户已提交的表单值），
  *   `onFillRequest` 永远不会把它们放进任何 `Dataset` 或日志。
  *
- * [focusedRole] 是分类器对焦点字段的判定：`onFillRequest` 用它决定「2FA 模式」还是
- * 「账号密码模式」；`onSaveRequest` 场景下焦点通常在「登录」按钮上，因此恒为 [FieldRole.IGNORE]。
+ * [focusedRole] 是分类器对焦点字段的最终判定：`onFillRequest` 用它决定「2FA 模式」还是
+ * 「账号密码模式」。`onSaveRequest` 走 `requireFocus = false` 关闭焦点门禁，
+ * 但**仍保留真实焦点信息**（[focusedId] / [focusedText]），不再把 `isFocused` 抹成 `false`。
  */
 data class ParsedAutofillStructure(
     val appPackage: String? = null,
@@ -26,7 +27,20 @@ data class ParsedAutofillStructure(
     val usernameText: String? = null,
     val passwordText: String? = null,
     val focusedRole: FieldRole = FieldRole.IGNORE,
-    val crossOriginDetected: Boolean = false
+    val crossOriginDetected: Boolean = false,
+    /** 选中的密码字段是否来自强密码信号（掩码密码 / 显式 password），供保存链路判定。 */
+    val passwordFromStrongSignal: Boolean = false,
+    /** 当前焦点节点的 [AutofillId]（仅在填充场景有意义）。 */
+    val focusedId: AutofillId? = null,
+    /**
+     * 焦点节点当前文本。**只在内存里用于判断「用户是否正在输入」**，
+     * 绝不写入日志、`Dataset` 或任何 `PendingIntent` extras。
+     */
+    val focusedText: String? = null,
+    /** 需要屏蔽的非凭据可编辑节点（地址栏 / 搜索框等），交给 `FillResponse#setIgnoredIds`。 */
+    val ignoredIds: List<AutofillId> = emptyList(),
+    /** 仅 `onSaveRequest` 收集的「字段 id → 明文」快照；`onFillRequest` 恒为空。 */
+    val fieldTextsById: Map<AutofillId, String> = emptyMap()
 ) {
     /** 是否至少识别出一个账号密码字段（用户名或密码）。 */
     val hasCredentials: Boolean get() = usernameId != null || passwordId != null
@@ -45,7 +59,9 @@ data class ParsedAutofillStructure(
 private class NodeBinding(
     val autofillId: AutofillId,
     val textValue: String?,
-    val windowIndex: Int
+    val windowIndex: Int,
+    val isEditable: Boolean = false,
+    val isVisible: Boolean = true
 )
 
 /**
@@ -79,11 +95,20 @@ object AssistStructureParser {
      *
      * @param ignoreFocusFilter 在 `onSaveRequest` 场景传 `true`：提交表单时焦点往往已移到
      *        「登录」按钮上，忽略焦点过滤才能准确找回刚填完的用户名与密码字段。
+     *        注意这里**不再抹掉原始 `isFocused`**，而是通过
+     *        `AutofillFieldClassifier.parse(requireFocus = false)` 关闭焦点门禁 ——
+     *        保留真实焦点信息，`focusedId` / `focusedText` 才拿得到。
+     * @param includeFieldTexts 仅 `onSaveRequest` 传 `true`：收集全部非空字段明文，
+     *        供 [AutofillSaveResolver] 跨多个 `FillContext` 合并与防错位校验。
      */
-    fun parse(structure: AssistStructure?, ignoreFocusFilter: Boolean = false): ParsedAutofillStructure {
+    fun parse(
+        structure: AssistStructure?,
+        ignoreFocusFilter: Boolean = false,
+        includeFieldTexts: Boolean = false
+    ): ParsedAutofillStructure {
         if (structure == null) return ParsedAutofillStructure()
 
-        val collector = Collector(ignoreFocusFilter, MAX_NODES, MAX_DEPTH)
+        val collector = Collector(MAX_NODES, MAX_DEPTH)
         val windowCount = runCatching { structure.windowNodeCount }.getOrDefault(0)
         for (w in 0 until windowCount) {
             if (collector.isFull) break
@@ -92,11 +117,15 @@ object AssistStructureParser {
             collector.walk(windowNode.rootViewNode, 0, w, null, null)
         }
 
-        val result = AutofillFieldClassifier.parse(collector.snapshots)
+        val result = AutofillFieldClassifier.parse(
+            collector.snapshots,
+            requireFocus = !ignoreFocusFilter
+        )
 
         val username = collector.bindingAt(result.usernameIndex)
         val password = collector.bindingAt(result.passwordIndex)
         val otp = collector.bindingAt(result.otpIndex)
+        val focusedBinding = collector.bindingAt(result.focusedIndex)
 
         // 分类器只回传它看到的目标字段域名；聚焦过滤时它可能提前返回空结果，
         // 因此还要用遍历期收集的继承域名兜底。
@@ -130,8 +159,41 @@ object AssistStructureParser {
             usernameText = username?.textValue,
             passwordText = password?.textValue,
             focusedRole = result.focusedRole,
-            crossOriginDetected = result.crossOriginDetected
+            crossOriginDetected = result.crossOriginDetected,
+            passwordFromStrongSignal = result.passwordFromStrongSignal,
+            focusedId = focusedBinding?.autofillId,
+            focusedText = focusedBinding?.textValue,
+            ignoredIds = collector.ignoredIds(
+                exclude = listOfNotNull(
+                    username?.autofillId,
+                    password?.autofillId,
+                    otp?.autofillId
+                ).toSet()
+            ),
+            fieldTextsById = if (includeFieldTexts) {
+                collector.fieldTexts()
+            } else {
+                emptyMap()
+            }
         )
+    }
+
+    /**
+     * 提示文案合并：去重 + 保序，忽略空白项。
+     *
+     * Chromium WebView 的 `placeholder` 与关联 `<label>` 常是同一段文案
+     * （如 `"请输入邮箱"` 同时出现在两处），若直接拼接会得到重复的提示，
+     * 干扰关键词分类的可读性与去重判断。相同文案只保留首次出现。
+     *
+     * 纯 JVM 可测（不触碰 Android API）。
+     */
+    internal fun mergeHtmlHint(vararg parts: String?): String? {
+        val merged = LinkedHashSet<String>()
+        for (part in parts) {
+            val trimmed = part?.trim().orEmpty()
+            if (trimmed.isNotEmpty()) merged += trimmed
+        }
+        return merged.joinToString(" ").takeIf { it.isNotEmpty() }
     }
 
     /**
@@ -158,10 +220,11 @@ object AssistStructureParser {
      * 因此分类器回传的 `index` 可以直接 `getOrNull(index)` 回查。
      */
     private class Collector(
-        private val ignoreFocusFilter: Boolean,
         private val maxNodes: Int,
         private val maxDepth: Int
     ) {
+        /** `setIgnoredIds` 的条目上限（Binder 调用，列表不能无限长）。 */
+        private val maxIgnoredIds = 64
         val snapshots = ArrayList<AutofillNodeSnapshot>(64)
         private val bindings = ArrayList<NodeBinding>(64)
 
@@ -186,6 +249,36 @@ object AssistStructureParser {
         val isFull: Boolean get() = visited >= maxNodes
 
         fun bindingAt(index: Int?): NodeBinding? = index?.let { bindings.getOrNull(it) }
+
+        /**
+         * 需要被 `FillResponse#setIgnoredIds` 屏蔽的节点：所有可编辑且可见、
+         * 但不属于凭据字段（用户名 / 密码 / OTP）的输入框。
+         *
+         * 典型目标：Via 等 WebView 浏览器的地址栏、页面内搜索框。这些节点会反复
+         * 触发 `onFillRequest`，既拖慢响应又会在用户打字时反复弹窗打断输入（Bug 2）。
+         *
+         * 上限 64 条并去重：`setIgnoredIds` 是 Binder 调用，列表不能无限长。
+         */
+        fun ignoredIds(exclude: Set<AutofillId>): List<AutofillId> {
+            val result = LinkedHashSet<AutofillId>()
+            for (binding in bindings) {
+                if (result.size >= maxIgnoredIds) break
+                if (!binding.isEditable || !binding.isVisible) continue
+                if (binding.autofillId in exclude) continue
+                result += binding.autofillId
+            }
+            return result.toList()
+        }
+
+        /** 所有具有非空明文的字段（仅 `onSaveRequest` 使用）。 */
+        fun fieldTexts(): Map<AutofillId, String> {
+            val result = LinkedHashMap<AutofillId, String>()
+            for (binding in bindings) {
+                val text = binding.textValue
+                if (!text.isNullOrEmpty()) result[binding.autofillId] = text
+            }
+            return result
+        }
 
         /**
          * 指定 window 的首个域名。
@@ -240,8 +333,15 @@ object AssistStructureParser {
             if (autofillId != null) {
                 val index = snapshots.size
                 val text = extractText(node)
-                bindings += NodeBinding(autofillId, text, windowIndex)
-                snapshots += buildSnapshot(node, index, domain, scheme, text)
+                val snapshot = buildSnapshot(node, index, domain, scheme, text)
+                bindings += NodeBinding(
+                    autofillId = autofillId,
+                    textValue = text,
+                    windowIndex = windowIndex,
+                    isEditable = snapshot.isEditable,
+                    isVisible = snapshot.isVisible
+                )
+                snapshots += snapshot
             }
 
             val childCount = runCatching { node.childCount }.getOrDefault(0)
@@ -268,6 +368,8 @@ object AssistStructureParser {
             var htmlAutocomplete: String? = null
             var placeholder: String? = null
             var ariaLabel: String? = null
+            var htmlId: String? = null
+            var htmlLabel: String? = null
 
             // HTML 属性名大小写不敏感（DOM 里常见 `TYPE` / `AutoComplete`），值保留原文。
             runCatching {
@@ -281,6 +383,13 @@ object AssistStructureParser {
                         "autocomplete" -> htmlAutocomplete = value
                         "placeholder" -> placeholder = value
                         "aria-label" -> ariaLabel = value
+                        // Chromium WebView 把真正的 HTML `id` / 关联 `<label>` 文本放在
+                        // `attributes` 里（`idEntry` 恒为 null）。仅靠 `<label for="...">`
+                        // 或 `id="user_email"` 的两步登录页 / 非相邻表单全靠这两个属性识别。
+                        // 注意：`ua-autofill-hints` 是 Chromium 内部提示，**不**并入
+                        // `htmlAutocomplete`，否则会绕过 CAPTCHA 黑名单。
+                        "id" -> htmlId = value
+                        "label" -> htmlLabel = value
                     }
                 }
             }
@@ -312,16 +421,19 @@ object AssistStructureParser {
                     ?.mapNotNull { it?.toString() }
                     ?.filter { it.isNotEmpty() }
                     .orEmpty(),
-                hint = mergeHint(node.hint?.toString(), placeholder, ariaLabel),
-                idEntry = node.idEntry?.trim()?.takeIf { it.isNotEmpty() },
+                hint = mergeHint(node.hint?.toString(), placeholder, ariaLabel, htmlLabel),
+                // Chromium WebView 的 `idEntry` 恒为 null，真正的 HTML id 在
+                // `htmlInfo.attributes["id"]` 里，这里做兜底。
+                idEntry = node.idEntry?.trim()?.takeIf { it.isNotEmpty() } ?: htmlId,
                 contentDescription = node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() },
                 htmlTag = htmlTag,
                 htmlInputType = htmlInputType,
                 htmlName = htmlName,
                 htmlAutocomplete = htmlAutocomplete,
                 inputType = node.inputType,
-                // onSaveRequest 场景统一抹掉焦点：提交时焦点在按钮上，保留它会把整棵树判成「非登录表单」。
-                isFocused = !ignoreFocusFilter && focused,
+                // 保留真实焦点：`ignoreFocusFilter` 只影响分类器的 `requireFocus` 门禁，
+                // 不再抹掉原始 isFocused（否则 focusedId / focusedText 永远拿不到）。
+                isFocused = focused,
                 isEditable = editable,
                 isVisible = visible,
                 webDomain = domain,
@@ -343,12 +455,14 @@ object AssistStructureParser {
             return runCatching { node.text?.toString() }.getOrNull()?.takeIf { it.isNotEmpty() }
         }
 
-        /** 原生 hint 优先，`placeholder` / `aria-label` 作为现代前端框架的兜底提示。 */
-        private fun mergeHint(nativeHint: String?, placeholder: String?, ariaLabel: String?): String? =
-            listOf(nativeHint.orEmpty(), placeholder.orEmpty(), ariaLabel.orEmpty())
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .joinToString(" ")
-                .takeIf { it.isNotEmpty() }
+        /**
+         * 原生 hint 优先，`placeholder` / `aria-label` / WebView `<label>` 作为
+         * 现代前端与 Chromium WebView 的兜底提示。
+         *
+         * 去重且保序：同一段文案（如 `placeholder` 与 `<label>` 相同）只保留一份，
+         * 空白项直接丢弃。
+         */
+        private fun mergeHint(vararg parts: String?): String? =
+            AssistStructureParser.mergeHtmlHint(*parts)
     }
 }

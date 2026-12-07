@@ -21,6 +21,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import com.boxkey.vault.data.ThemeMode
+import com.boxkey.vault.data.UiStyle
 import com.boxkey.vault.di.AppContainer
 import com.boxkey.vault.ui.BoxKeyRoot
 import com.boxkey.vault.ui.theme.BoxKeyTheme
@@ -342,6 +343,8 @@ class MainActivity : FragmentActivity() {
         }
         setContent {
             val themeMode by app.container.settings.themeMode.collectAsState()
+            val uiStyle by app.container.settings.uiStyle.collectAsState()
+            val marathonTheme by app.container.settings.marathonTheme.collectAsState()
             val allowScreenshot by app.container.settings.allowScreenshot.collectAsState()
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (themeMode) {
@@ -349,6 +352,7 @@ class MainActivity : FragmentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
+            val effectiveDark = if (uiStyle == UiStyle.MARATHON) marathonTheme.isDark else darkTheme
             SideEffect {
                 if (allowScreenshot) {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -356,11 +360,15 @@ class MainActivity : FragmentActivity() {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
                 WindowInsetsControllerCompat(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme
+                    isAppearanceLightStatusBars = !effectiveDark
+                    isAppearanceLightNavigationBars = !effectiveDark
                 }
             }
-            BoxKeyTheme(darkTheme = darkTheme) {
+            BoxKeyTheme(
+                darkTheme = darkTheme,
+                uiStyle = uiStyle,
+                marathonTheme = marathonTheme
+            ) {
                 BoxKeyRoot(activity = this)
             }
         }

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,8 +67,16 @@ import com.boxkey.vault.ui.components.BkAvatar
 import com.boxkey.vault.ui.components.BkEmpty
 import com.boxkey.vault.ui.components.BkPill
 import com.boxkey.vault.ui.components.PillStyle
+import com.boxkey.vault.ui.theme.BkAdaptiveDialog
+import com.boxkey.vault.ui.theme.BkAdaptiveSnackbarHost
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.DotMatrixTone
+import com.boxkey.vault.ui.theme.DotMatrixVariant
+import com.boxkey.vault.ui.theme.MarathonHatchBar
+import com.boxkey.vault.ui.theme.MarathonKeycap
+import com.boxkey.vault.ui.theme.MarathonScrambleText
+import com.boxkey.vault.ui.theme.MarathonTopCrtEmblem
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.vault.VaultSession
 import kotlinx.coroutines.delay
@@ -178,12 +187,14 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
         vm.clearFeedback()
     }
 
+    val isMarathon = BkTheme.isMarathon
+    val scaffoldBg = if (isMarathon) androidx.compose.ui.graphics.Color.Transparent else c.background
     Scaffold(
-        containerColor = c.background,
-        snackbarHost = { SnackbarHost(snackbar) },
+        containerColor = scaffoldBg,
+        snackbarHost = { BkAdaptiveSnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) {
                         Icon(
@@ -194,36 +205,56 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                     }
                 },
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(R.string.trash_title),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.4).sp,
-                            color = c.textPrimary
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isMarathon) {
+                            MarathonTopCrtEmblem(
+                                variant = DotMatrixVariant.COLUMN,
+                                tone = DotMatrixTone.PRIMARY,
+                                size = 28.dp
+                            )
+                            MarathonScrambleText(
+                                text = stringResource(R.string.trash_title),
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = c.textPrimary
+                            )
+                        } else {
+                            Text(
+                                stringResource(R.string.trash_title),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.4).sp,
+                                color = c.textPrimary
+                            )
+                        }
                         if (trashItems.isNotEmpty()) {
-                            Spacer(Modifier.width(8.dp))
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(c.surfaceMuted)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                            ) {
-                                AnimatedContent(
-                                    targetState = trashItems.size,
-                                    transitionSpec = {
-                                        fadeIn(BkMotion.snappy()) togetherWith fadeOut(BkMotion.snappy())
-                                    },
-                                    label = "trashCount"
-                                ) { count ->
-                                    Text(
-                                        "$count",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = c.monoFamily,
-                                        color = c.textSecondary
-                                    )
+                            if (isMarathon) {
+                                MarathonKeycap(label = "%02d".format(trashItems.size))
+                            } else {
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(c.surfaceMuted)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    AnimatedContent(
+                                        targetState = trashItems.size,
+                                        transitionSpec = {
+                                            fadeIn(BkMotion.snappy()) togetherWith fadeOut(BkMotion.snappy())
+                                        },
+                                        label = "trashCount"
+                                    ) { count ->
+                                        Text(
+                                            "$count",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = c.monoFamily,
+                                            color = c.textSecondary
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -231,28 +262,46 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                 },
                 actions = {
                     if (trashItems.isNotEmpty()) {
-                        Text(
-                            stringResource(R.string.trash_restore_all),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.accent,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .tactileClickable(pressedScale = 0.92f, haptic = true) { vm.restoreAll() }
-                                .padding(horizontal = 8.dp, vertical = 8.dp)
-                        )
-                        Text(
-                            stringResource(R.string.trash_clear),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.danger,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .tactileClickable(pressedScale = 0.92f, haptic = true) {
-                                    showEmptyConfirm = true
-                                }
-                                .padding(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
-                        )
+                        if (isMarathon) {
+                            MarathonKeycap(
+                                label = stringResource(R.string.trash_restore_all),
+                                highlighted = true,
+                                accentColor = c.accent,
+                                onClick = { vm.restoreAll() }
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Box(Modifier.padding(end = 12.dp)) {
+                                MarathonKeycap(
+                                    label = stringResource(R.string.trash_clear),
+                                    highlighted = true,
+                                    accentColor = c.danger,
+                                    onClick = { showEmptyConfirm = true }
+                                )
+                            }
+                        } else {
+                            Text(
+                                stringResource(R.string.trash_restore_all),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.accent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .tactileClickable(pressedScale = 0.92f, haptic = true) { vm.restoreAll() }
+                                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                            )
+                            Text(
+                                stringResource(R.string.trash_clear),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.danger,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .tactileClickable(pressedScale = 0.92f, haptic = true) {
+                                        showEmptyConfirm = true
+                                    }
+                                    .padding(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                            )
+                        }
                     }
                 }
             )
@@ -276,27 +325,59 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(c.warnSoft)
-                                .padding(horizontal = 13.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Filled.Delete,
-                                contentDescription = null,
-                                tint = c.warn,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                stringResource(R.string.trash_retention_notice, TrashPolicy.RETENTION_DAYS),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = c.warn
-                            )
+                        if (isMarathon) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(c.surface)
+                                    .border(1.dp, c.warn.copy(alpha = 0.55f))
+                            ) {
+                                MarathonHatchBar(color = c.warn, height = 3.dp)
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = null,
+                                        tint = c.warn,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        stringResource(R.string.trash_retention_notice, TrashPolicy.RETENTION_DAYS),
+                                        fontSize = 12.sp,
+                                        fontFamily = c.monoFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = c.warn
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(c.warnSoft)
+                                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = null,
+                                    tint = c.warn,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    stringResource(R.string.trash_retention_notice, TrashPolicy.RETENTION_DAYS),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = c.warn
+                                )
+                            }
                         }
                     }
 
@@ -365,28 +446,38 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
                                     )
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(c.accentSoft)
-                                        .tactileClickable(pressedScale = 0.92f, haptic = true) {
-                                            vm.restore(item)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                                ) {
-                                    Text(
-                                        stringResource(R.string.trash_restore),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = c.accent
+                                if (isMarathon) {
+                                    MarathonKeycap(
+                                        label = stringResource(R.string.trash_restore),
+                                        highlighted = true,
+                                        onClick = { vm.restore(item) }
                                     )
+                                } else {
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(c.accentSoft)
+                                            .tactileClickable(pressedScale = 0.92f, haptic = true) {
+                                                vm.restore(item)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.trash_restore),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = c.accent
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.width(6.dp))
+                                val delShape = RoundedCornerShape(if (isMarathon) 0.dp else 10.dp)
                                 Box(
                                     Modifier
                                         .size(36.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(delShape)
                                         .background(c.dangerSoft)
+                                        .then(if (isMarathon) Modifier.border(1.dp, c.danger.copy(alpha = 0.6f)) else Modifier)
                                         .tactileClickable(pressedScale = 0.9f, haptic = true) {
                                             pendingHardDelete = item
                                         },
@@ -408,77 +499,47 @@ fun TrashScreen(vault: VaultSession, nav: NavController) {
     }
 
     pendingHardDelete?.let { target ->
-        AlertDialog(
+        BkAdaptiveDialog(
             onDismissRequest = { pendingHardDelete = null },
-            containerColor = c.surface,
-            title = {
-                Text(
-                    stringResource(R.string.trash_delete_title),
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.textPrimary
-                )
+            title = stringResource(R.string.trash_delete_title),
+            code = "TRASH // PURGE",
+            danger = true,
+            confirmText = stringResource(R.string.trash_hard_delete),
+            onConfirm = {
+                vm.hardDelete(target)
+                pendingHardDelete = null
             },
-            text = {
-                Text(
-                    stringResource(R.string.trash_delete_message, target.title),
-                    color = c.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton({
-                    vm.hardDelete(target)
-                    pendingHardDelete = null
-                }) {
-                    Text(
-                        stringResource(R.string.trash_hard_delete),
-                        color = c.danger,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton({ pendingHardDelete = null }) {
-                    Text(stringResource(R.string.common_cancel), color = c.textSecondary)
-                }
-            }
-        )
+            dismissText = stringResource(R.string.common_cancel)
+        ) {
+            Text(
+                stringResource(R.string.trash_delete_message, target.title),
+                color = c.textSecondary,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp
+            )
+        }
     }
 
     if (showEmptyConfirm) {
-        AlertDialog(
+        BkAdaptiveDialog(
             onDismissRequest = { showEmptyConfirm = false },
-            containerColor = c.surface,
-            title = {
-                Text(
-                    stringResource(R.string.trash_clear_title),
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.textPrimary
-                )
+            title = stringResource(R.string.trash_clear_title),
+            code = "TRASH // PURGE_ALL",
+            danger = true,
+            confirmText = stringResource(R.string.trash_clear_confirm),
+            onConfirm = {
+                vm.emptyTrash()
+                showEmptyConfirm = false
             },
-            text = {
-                Text(
-                    stringResource(R.string.trash_clear_message, trashItems.size),
-                    color = c.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton({
-                    vm.emptyTrash()
-                    showEmptyConfirm = false
-                }) {
-                    Text(
-                        stringResource(R.string.trash_clear_confirm),
-                        color = c.danger,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton({ showEmptyConfirm = false }) {
-                    Text(stringResource(R.string.common_cancel), color = c.textSecondary)
-                }
-            }
-        )
+            dismissText = stringResource(R.string.common_cancel)
+        ) {
+            Text(
+                stringResource(R.string.trash_clear_message, trashItems.size),
+                color = c.textSecondary,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp
+            )
+        }
     }
 }
 

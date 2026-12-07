@@ -153,11 +153,12 @@ fun PromptEditScreen(
         errorBorderColor = c.danger
     )
 
+    val scaffoldBg = if (BkTheme.isMarathon) androidx.compose.ui.graphics.Color.Transparent else c.background
     Scaffold(
-        containerColor = c.background,
+        containerColor = scaffoldBg,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = scaffoldBg),
                 title = {
                     Text(
                         if (promptId == null) "新建提示词" else "编辑提示词",

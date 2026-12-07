@@ -34,6 +34,7 @@ import androidx.fragment.app.FragmentActivity
 import com.boxkey.vault.BoxKeyApp
 import com.boxkey.vault.data.AccountTotpMatcher
 import com.boxkey.vault.data.ThemeMode
+import com.boxkey.vault.data.UiStyle
 import com.boxkey.vault.data.db.AccountEntry
 import com.boxkey.vault.data.db.TotpEntry
 import com.boxkey.vault.ui.theme.BoxKeyTheme
@@ -122,6 +123,8 @@ class QuickFillActivity : FragmentActivity() {
 
         setContent {
             val themeMode by app.container.settings.themeMode.collectAsState()
+            val uiStyle by app.container.settings.uiStyle.collectAsState()
+            val marathonTheme by app.container.settings.marathonTheme.collectAsState()
             val allowScreenshot by app.container.settings.allowScreenshot.collectAsState()
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (themeMode) {
@@ -129,6 +132,7 @@ class QuickFillActivity : FragmentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
+            val effectiveDark = if (uiStyle == UiStyle.MARATHON) marathonTheme.isDark else darkTheme
             SideEffect {
                 // 与主界面同一开关：默认禁用截屏，只有用户显式允许时才解除。
                 if (allowScreenshot) {
@@ -137,8 +141,8 @@ class QuickFillActivity : FragmentActivity() {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
                 WindowInsetsControllerCompat(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme
+                    isAppearanceLightStatusBars = !effectiveDark
+                    isAppearanceLightNavigationBars = !effectiveDark
                 }
             }
 
@@ -162,21 +166,28 @@ class QuickFillActivity : FragmentActivity() {
                             indication = null
                         ) { finish() }
                 )
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .then(sheetSize(state))
-                        .clip(RoundedCornerShape(topStart = SHEET_CORNER, topEnd = SHEET_CORNER))
-                        // 吞掉卡片内部的空白点击，避免穿透到下方「点击遮罩关闭」。
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {}
-                ) {
-                    // 只在浮层区域内套主题：BoxKeyTheme 会铺满它拿到的约束，套在全屏上会
-                    // 把半透明窗口刷成不透明底，原 App 就看不见了。
-                    BoxKeyTheme(darkTheme = darkTheme) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .then(sheetSize(state))
+                            .clip(
+                                if (uiStyle == UiStyle.MARATHON) RoundedCornerShape(0)
+                                else RoundedCornerShape(topStart = SHEET_CORNER, topEnd = SHEET_CORNER)
+                            )
+                            // 吞掉卡片内部的空白点击，避免穿透到下方「点击遮罩关闭」。
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {}
+                    ) {
+                        // 只在浮层区域内套主题：BoxKeyTheme 会铺满它拿到的约束，套在全屏上会
+                        // 把半透明窗口刷成不透明底，原 App 就看不见了。
+                        BoxKeyTheme(
+                            darkTheme = darkTheme,
+                            uiStyle = uiStyle,
+                            marathonTheme = marathonTheme
+                        ) {
                         QuickFillSheet(
                             state = state,
                             activity = this@QuickFillActivity,

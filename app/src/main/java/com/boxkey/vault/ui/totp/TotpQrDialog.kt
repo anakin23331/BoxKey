@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,13 @@ import com.boxkey.vault.qr.QrMatrix
 import com.boxkey.vault.ui.components.BkAvatar
 import com.boxkey.vault.ui.copyToClipboard
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.BurstVariant
+import com.boxkey.vault.ui.theme.MarathonActionSlab
+import com.boxkey.vault.ui.theme.MarathonHatchBar
+import com.boxkey.vault.ui.theme.MarathonMicroMatrix
+import com.boxkey.vault.ui.theme.MarathonModalShell
+import com.boxkey.vault.ui.theme.MicroMatrixShape
+import com.boxkey.vault.ui.theme.MicroMatrixVariant
 import com.boxkey.vault.ui.theme.tactileClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -116,11 +124,165 @@ fun TotpQrDialog(
         }
     }
 
+    val isMarathon = BkTheme.isMarathon
+
     // 二维码内含明文密钥：无视全局「允许截图」设置，强制 FLAG_SECURE 防截屏与录屏
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
     ) {
+        if (isMarathon) {
+            MarathonModalShell(
+                code = "2FA // OTP_MIGRATE",
+                title = issuer.ifBlank { "未命名 2FA" },
+                onDismiss = onDismiss,
+                modifier = Modifier.widthIn(max = 330.dp),
+                footer = {
+                    MarathonActionSlab(
+                        onClick = {
+                            val uri = otpUri ?: return@MarathonActionSlab
+                            copyToClipboard(context, "2FA 迁移链接", uri)
+                            copied = true
+                        },
+                        enabled = otpUri != null,
+                        backgroundColor = if (copied) c.okSoft else c.surfaceElevated,
+                        borderColor = if (copied) c.ok else c.borderStrong,
+                        burstColor = if (copied) c.ok else c.accent,
+                        burstVariant = BurstVariant.RETICLE
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (copied) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = c.ok,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                text = if (copied) "已复制链接" else "复制链接",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (copied) c.ok else c.textPrimary
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    MarathonActionSlab(
+                        onClick = onDismiss,
+                        backgroundColor = c.accent,
+                        borderColor = c.accent,
+                        burstColor = c.onAccent,
+                        burstVariant = BurstVariant.SHARDS
+                    ) {
+                        Text(
+                            text = "完成",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = c.onAccent,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (account.isNotBlank()) {
+                        Text(
+                            text = account,
+                            fontSize = 12.sp,
+                            fontFamily = c.monoFamily,
+                            color = c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    // 固定纯白底 0dp 锐角二维码视口，深色模式也保证相机稳定识别
+                    Box(
+                        modifier = Modifier
+                            .background(Color.White)
+                            .border(2.dp, c.accent)
+                            .padding(14.dp)
+                            .size(216.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val current = matrix
+                        when {
+                            otpUri == null -> Text(
+                                text = "密钥无效，无法生成二维码",
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                color = QrErrorColor,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            )
+                            current == null -> MarathonMicroMatrix(
+                                variant = MicroMatrixVariant.MICRO_3X3,
+                                size = 28.dp,
+                                color = Color.Black,
+                                shape = MicroMatrixShape.SQUARE,
+                                speed = 1.2f
+                            )
+                            else -> Canvas(Modifier.size(216.dp)) {
+                                val count = current.size
+                                if (count <= 0) return@Canvas
+                                val cell = size.width / count
+                                for (y in 0 until count) {
+                                    val top = y * cell
+                                    for (x in 0 until count) {
+                                        if (current.get(x, y)) {
+                                            drawRect(
+                                                color = Color.Black,
+                                                topLeft = Offset(x * cell, top),
+                                                size = Size(cell + 0.5f, cell + 0.5f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "${algorithm.label} // $digits DIGITS // ${period}S",
+                        fontSize = 11.sp,
+                        fontFamily = c.monoFamily,
+                        color = c.textTertiary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(c.warnSoft)
+                            .border(1.dp, c.warn.copy(alpha = 0.65f))
+                    ) {
+                        MarathonHatchBar(color = c.warn.copy(alpha = 0.7f), height = 3.dp)
+                        Text(
+                            text = "含明文密钥，仅限本人设备扫码迁移",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.warn,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+            return@Dialog
+        }
+
         Surface(
             modifier = Modifier
                 .widthIn(max = 320.dp)

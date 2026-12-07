@@ -19,6 +19,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -81,6 +84,26 @@ import com.boxkey.vault.ui.components.GroupPill
 import com.boxkey.vault.ui.components.PillStyle
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.BurstVariant
+import com.boxkey.vault.ui.theme.DotMatrixDensity
+import com.boxkey.vault.ui.theme.DotMatrixTone
+import com.boxkey.vault.ui.theme.DotMatrixVariant
+import com.boxkey.vault.ui.theme.MarathonCardStrip
+import com.boxkey.vault.ui.theme.MarathonDotMatrix
+import com.boxkey.vault.ui.theme.MarathonKeycap
+import com.boxkey.vault.ui.theme.MarathonListItemRow
+import com.boxkey.vault.ui.theme.MarathonMicroMatrix
+import com.boxkey.vault.ui.theme.MarathonReticlePlus
+import com.boxkey.vault.ui.theme.MarathonScanSweepBox
+import com.boxkey.vault.ui.theme.MarathonScrambleText
+import com.boxkey.vault.ui.theme.MarathonSolidBadge
+import com.boxkey.vault.ui.theme.MarathonSplitBadge
+import com.boxkey.vault.ui.theme.MarathonVaultCard
+import com.boxkey.vault.ui.theme.MicroMatrixShape
+import com.boxkey.vault.ui.theme.MicroMatrixVariant
+import com.boxkey.vault.ui.theme.ScanDirection
+import com.boxkey.vault.ui.theme.marathonClickBurst
+import com.boxkey.vault.ui.theme.rememberMarathonBurstState
 import com.boxkey.vault.ui.theme.tactileClickable
 import com.boxkey.vault.ui.theme.tactileCombinedClickable
 import kotlinx.coroutines.delay
@@ -101,7 +124,9 @@ internal fun TotpCard(
     onToggleSelect: () -> Unit = {}
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val haptics = LocalHapticFeedback.current
+    var scanTrigger by remember { mutableIntStateOf(0) }
     val period = entry.period.coerceAtLeast(1)
     val periodMs = period * 1000L
     // 与 TotpGenerator 完全一致的整数窗口计算：floorDiv / floorMod，跨窗口瞬间不抖动
@@ -133,6 +158,7 @@ internal fun TotpCard(
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onCopy(it.code)
             copied = true
+            if (isMarathon) scanTrigger++
         }
     }
 
@@ -216,10 +242,171 @@ internal fun TotpCard(
         label = "totpCardBorder"
     )
     val cardBorderWidth by animateDpAsState(
-        targetValue = if (marked || copied) 1.2.dp else 0.5.dp,
+        targetValue = when {
+            isMarathon -> 1.dp
+            marked || copied -> 1.2.dp
+            else -> 0.5.dp
+        },
         animationSpec = tween(180),
         label = "totpCardBorderWidth"
     )
+    val totpStripColor = when {
+        copied -> c.ok
+        urgent -> c.danger
+        else -> c.accent
+    }
+
+    if (isMarathon) {
+        MarathonVaultCard(
+            stripColorOverride = totpStripColor,
+            active = marked || copied,
+            burstVariant = BurstVariant.CROSSHAIR,
+            scanTrigger = scanTrigger,
+            bodyPadding = 12.dp,
+            onClick = {
+                if (selectionMode) {
+                    onToggleSelect()
+                } else {
+                    val open = onOpen
+                    if (open != null) open() else triggerCopy()
+                }
+            },
+            onLongClick = if (selectionMode) null else onMenu
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AnimatedVisibility(
+                    visible = selectionMode,
+                    enter = expandHorizontally(BkMotion.smooth()) + fadeIn(tween(160)),
+                    exit = shrinkHorizontally(BkMotion.smooth()) + fadeOut(tween(120))
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SelectionIndicator(selected = selected)
+                        Spacer(Modifier.width(10.dp))
+                    }
+                }
+                BkAvatar(name = entry.issuer.ifBlank { "2FA" }, size = 42.dp, pinned = entry.pinned)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (copied) "OK // COPIED" else if (urgent) "WARN // ${remaining}S" else "TOTP // ${period}S",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = c.monoFamily,
+                            letterSpacing = 1.sp,
+                            color = totpStripColor,
+                            maxLines = 1
+                        )
+                        if (groupName != null) {
+                            GroupPill(name = groupName, compact = true)
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = entry.issuer.ifBlank { untitledTotp },
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        fontSize = 11.5.sp,
+                        fontFamily = c.monoFamily,
+                        color = c.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    MarathonScrambleText(
+                        text = totp?.formatted ?: "— — —",
+                        replayKey = window,
+                        stepMs = 20L,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = c.monoFamily,
+                        letterSpacing = 1.6.sp,
+                        color = codeColor,
+                        activeColor = c.accent
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    MarathonMicroMatrix(
+                        variant = MicroMatrixVariant.SIGNAL_BAR,
+                        width = 88.dp,
+                        height = 7.dp,
+                        color = totpStripColor,
+                        shape = MicroMatrixShape.TRIANGLE,
+                        progress = (progress * 100f).coerceIn(0f, 100f)
+                    )
+                    AnimatedVisibility(
+                        visible = urgent && nextTotp != null,
+                        enter = expandVertically(BkMotion.smooth()) + fadeIn(tween(180)),
+                        exit = shrinkVertically(BkMotion.smooth()) + fadeOut(tween(130))
+                    ) {
+                        val next = nextTotp ?: lastNextTotp
+                        if (next != null) {
+                            Spacer(Modifier.height(5.dp))
+                            MarathonKeycap(
+                                label = "${if (nextCopied) "OK" else "NEXT"} ${next.formatted}",
+                                highlighted = nextCopied,
+                                accentColor = c.ok,
+                                onClick = if (selectionMode) null else {
+                                    {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onCopy(next.code)
+                                        nextCopied = true
+                                        scanTrigger++
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                CountdownRing(
+                    progress = progress,
+                    seconds = remaining,
+                    danger = urgent,
+                    diameter = 34.dp
+                )
+                AnimatedVisibility(
+                    visible = !selectionMode,
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(120))
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(start = 4.dp)
+                    ) {
+                        BkCopyButton(
+                            onCopy = { triggerCopy() },
+                            compact = true,
+                            externalCopied = copied,
+                            contentDescription = stringResource(R.string.home_cd_copy_code)
+                        )
+                        Box(
+                            Modifier
+                                .tactileClickable(pressedScale = 0.88f, haptic = true, onClick = onMenu)
+                                .padding(2.dp)
+                        ) {
+                            MarathonReticlePlus(
+                                symbol = "+",
+                                active = copied || urgent,
+                                size = 28.dp,
+                                accentColor = totpStripColor
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -240,15 +427,17 @@ internal fun TotpCard(
                 onLongClick = if (selectionMode) null else onMenu
             )
     ) {
-        Row(
-            Modifier.padding(
-                start = if (selectionMode) 11.dp else 14.dp,
-                end = 8.dp,
-                top = 13.dp,
-                bottom = 13.dp
-            ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Box {
+            Column {
+                Row(
+                    Modifier.padding(
+                        start = if (selectionMode) 11.dp else 14.dp,
+                        end = 8.dp,
+                        top = 13.dp,
+                        bottom = 13.dp
+                    ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
             AnimatedVisibility(
                 visible = selectionMode,
                 enter = expandHorizontally(BkMotion.smooth()) + fadeIn(tween(160)),
@@ -321,7 +510,6 @@ internal fun TotpCard(
                                     if (selectionMode) {
                                         Modifier
                                     } else {
-                                        // 多选态不可复制，避免误触卡片的当前码复制
                                         Modifier.tactileClickable(pressedScale = 0.94f) {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onCopy(next.code)
@@ -393,6 +581,8 @@ internal fun TotpCard(
                     }
                 }
             }
+                }
+            }
         }
     }
 }
@@ -420,6 +610,35 @@ internal fun CountdownRing(
         animationSpec = tween(420),
         label = "totpRingSeconds"
     )
+
+    if (BkTheme.isMarathon) {
+        Box(
+            modifier = Modifier
+                .size(diameter + 8.dp)
+                .background(Color.Black)
+                .border(1.dp, if (danger) c.danger else c.borderStrong),
+            contentAlignment = Alignment.Center
+        ) {
+            // 有机融入 1-Bit 磷光抖动环：实时耦合当前 2FA 令牌剩余 30s 周期，零额外占位
+            MarathonDotMatrix(
+                variant = DotMatrixVariant.DITHER_RING,
+                size = diameter + 4.dp,
+                tone = if (danger) DotMatrixTone.DANGER else DotMatrixTone.PRIMARY,
+                density = DotMatrixDensity.LOW,
+                progress = (animated * 100f).coerceIn(0f, 100f),
+                crt = false,
+                onDarkViewport = true
+            )
+            Text(
+                text = "$seconds",
+                fontSize = (diameter.value * 0.28f).sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = c.monoFamily,
+                color = if (danger) c.danger else Color.White
+            )
+        }
+        return
+    }
 
     Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
@@ -473,10 +692,105 @@ internal fun VaultEntryCard(
     onLongClick: () -> Unit,
     selectionMode: Boolean = false,
     selected: Boolean = false,
-    onToggleSelect: () -> Unit = {}
+    onToggleSelect: () -> Unit = {},
+    marathonCode: String? = null,
+    marathonStrip: MarathonCardStrip? = null,
+    marathonScanTrigger: Int = 0
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val marked = selectionMode && selected
+
+    if (isMarathon) {
+        val resolvedStrip = marathonStrip ?: if (pinned || marked) MarathonCardStrip.VOLT else MarathonCardStrip.WHITE
+        val codeText = marathonCode ?: if (pinned) "VAULT // PINNED" else "VAULT // NODE"
+        MarathonVaultCard(
+            strip = resolvedStrip,
+            active = marked,
+            burstVariant = BurstVariant.SHARDS,
+            scanTrigger = marathonScanTrigger,
+            bodyPadding = 12.dp,
+            onClick = { if (selectionMode) onToggleSelect() else onClick() },
+            onLongClick = if (selectionMode) null else onLongClick
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AnimatedVisibility(
+                    visible = selectionMode,
+                    enter = expandHorizontally(BkMotion.smooth()) + fadeIn(tween(160)),
+                    exit = shrinkHorizontally(BkMotion.smooth()) + fadeOut(tween(120))
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SelectionIndicator(selected = selected)
+                        Spacer(Modifier.width(10.dp))
+                    }
+                }
+                BkAvatar(name = avatarName, size = 42.dp, pinned = pinned)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = codeText.uppercase(),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = c.monoFamily,
+                            letterSpacing = 1.sp,
+                            color = if (pinned || marked) c.accent else c.textTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (badge != null) {
+                            badge()
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = title,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (groupName != null) {
+                            GroupPill(name = groupName, compact = true)
+                        }
+                        Text(
+                            text = subtitle,
+                            fontSize = 12.sp,
+                            fontFamily = c.monoFamily,
+                            color = c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                if (trailingAction != null && !selectionMode) {
+                    trailingAction()
+                    Spacer(Modifier.width(4.dp))
+                }
+                if (!selectionMode) {
+                    MarathonReticlePlus(
+                        symbol = ">",
+                        active = pinned,
+                        size = 24.dp
+                    )
+                }
+            }
+        }
+        return
+    }
+
     val cardBg by animateColorAsState(
         targetValue = if (marked) c.accentSoft.copy(alpha = 0.25f) else c.surface,
         animationSpec = tween(180),
@@ -504,15 +818,16 @@ internal fun VaultEntryCard(
                 onLongClick = if (selectionMode) null else onLongClick
             )
     ) {
-        Row(
-            Modifier.padding(
-                start = if (selectionMode) 11.dp else 14.dp,
-                end = 10.dp,
-                top = 13.dp,
-                bottom = 13.dp
-            ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column {
+            Row(
+                Modifier.padding(
+                    start = if (selectionMode) 11.dp else 14.dp,
+                    end = 10.dp,
+                    top = 13.dp,
+                    bottom = 13.dp
+                ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             AnimatedVisibility(
                 visible = selectionMode,
                 enter = expandHorizontally(BkMotion.smooth()) + fadeIn(tween(160)),
@@ -576,6 +891,7 @@ internal fun VaultEntryCard(
                 Spacer(Modifier.width(6.dp))
             }
         }
+        }
     }
 }
 
@@ -596,6 +912,7 @@ internal fun AccountCard(
         w.entry.email?.takeIf { it.isNotBlank() && it != w.entry.username }
     ).joinToString(" · ").ifBlank { noUsername }
     val copyPasswordDescription = stringResource(R.string.home_cd_copy_password)
+    var scanTrigger by remember { mutableIntStateOf(0) }
 
     VaultEntryCard(
         avatarName = w.entry.title,
@@ -604,13 +921,25 @@ internal fun AccountCard(
         subtitle = sub,
         groupName = groupName,
         trailingAction = if (w.entry.password.isNotBlank()) {
-            { BkCopyButton(onCopy = onCopyPassword, compact = true, contentDescription = copyPasswordDescription) }
+            {
+                BkCopyButton(
+                    onCopy = {
+                        scanTrigger++
+                        onCopyPassword()
+                    },
+                    compact = true,
+                    contentDescription = copyPasswordDescription
+                )
+            }
         } else null,
         onClick = onOpen,
         onLongClick = onLongClick,
         selectionMode = selectionMode,
         selected = selected,
-        onToggleSelect = onToggleSelect
+        onToggleSelect = onToggleSelect,
+        marathonCode = if (w.entry.pinned) "ACC // PINNED" else "ACC // VAULT",
+        marathonStrip = if (w.entry.pinned) MarathonCardStrip.VOLT else MarathonCardStrip.WHITE,
+        marathonScanTrigger = scanTrigger
     )
 }
 
@@ -632,13 +961,14 @@ internal fun AccountPlatformGroupCard(
     onLongClickAccount: (AccountWithTags) -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val cardBorder by animateColorAsState(
-        targetValue = if (expanded) c.accent.copy(alpha = 0.35f) else c.border,
+        targetValue = if (expanded) c.accent.copy(alpha = if (isMarathon) 0.85f else 0.35f) else c.border,
         animationSpec = tween(180),
         label = "platformGroupBorder"
     )
     val cardBorderWidth by animateDpAsState(
-        targetValue = if (expanded) 0.85.dp else 0.5.dp,
+        targetValue = if (isMarathon) 1.dp else if (expanded) 0.85.dp else 0.5.dp,
         animationSpec = tween(180),
         label = "platformGroupBorderWidth"
     )
@@ -652,6 +982,117 @@ internal fun AccountPlatformGroupCard(
     val toggleDesc = stringResource(
         if (expanded) R.string.home_platform_group_collapse else R.string.home_platform_group_expand
     )
+
+    if (isMarathon) {
+        val headerBurst = rememberMarathonBurstState()
+        Surface(
+            shape = RoundedCornerShape(0.dp),
+            color = c.surface,
+            border = BorderStroke(1.dp, if (expanded) c.accent else c.border),
+            shadowElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
+                // 3dp Vault 顶色条（展开/置顶为酸性伏特，常态为紫罗兰簇）
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(if (expanded || group.anyPinned) c.accent else c.accentSecondary)
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .marathonClickBurst(headerBurst, BurstVariant.RETICLE, if (expanded) c.accent else c.accentSecondary)
+                        .tactileClickable(pressedScale = 0.99f, haptic = true) {
+                            headerBurst.fire()
+                            onToggleExpand()
+                        }
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BkAvatar(name = group.displayTitle, size = 42.dp, pinned = group.anyPinned)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "CLUSTER // %02d".format(group.items.size),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = c.monoFamily,
+                                    letterSpacing = 1.sp,
+                                    color = if (expanded || group.anyPinned) c.accent else c.accentSecondary
+                                )
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = group.displayTitle,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = group.subtitlePreview.ifBlank { noUsername },
+                                fontSize = 11.5.sp,
+                                fontFamily = c.monoFamily,
+                                color = c.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        MarathonSplitBadge(
+                            label = "${group.items.size}X",
+                            pixelGlyphSeed = 1
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        MarathonReticlePlus(
+                            symbol = if (expanded) "−" else "+",
+                            active = expanded,
+                            size = 26.dp
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = expandVertically(BkMotion.smooth()) + fadeIn(tween(170)),
+                    exit = shrinkVertically(BkMotion.smooth()) + fadeOut(tween(120))
+                ) {
+                    Column(Modifier.background(c.surfaceElevated)) {
+                        BkGroupDivider(startIndent = 0.dp)
+                        group.items.forEachIndexed { idx, item ->
+                            key(item.entry.id) {
+                                if (idx > 0) BkGroupDivider(startIndent = 0.dp)
+                                PlatformSubAccountRow(
+                                    w = item,
+                                    parentTitle = group.displayTitle,
+                                    groupName = if (showGroupBadgeOnCard) {
+                                        item.entry.groupId?.let { groupMap[it] }
+                                    } else null,
+                                    onOpen = { onOpenAccount(item.entry.id) },
+                                    onCopyUsername = { value -> onCopyUsername(item, value) },
+                                    onCopyPassword = { onCopyPassword(item) },
+                                    onLongClick = { onLongClickAccount(item) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -865,6 +1306,7 @@ private fun SubAccountCopyPill(
     onCopy: () -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val haptics = LocalHapticFeedback.current
     var copied by remember(stateKey) { mutableStateOf(false) }
 
@@ -877,7 +1319,7 @@ private fun SubAccountCopyPill(
 
     val bg by animateColorAsState(
         targetValue = when {
-            copied -> c.okSoft
+            copied -> if (isMarathon) c.ok else c.okSoft
             accentTone -> c.accentSoft
             else -> c.surfaceMuted
         },
@@ -886,7 +1328,7 @@ private fun SubAccountCopyPill(
     )
     val fg by animateColorAsState(
         targetValue = when {
-            copied -> c.ok
+            copied -> if (isMarathon) Color(0xFF090A0D) else c.ok
             accentTone -> c.accent
             else -> c.textSecondary
         },
@@ -896,7 +1338,7 @@ private fun SubAccountCopyPill(
 
     Row(
         Modifier
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(if (isMarathon) 0.dp else 9.dp))
             .background(bg)
             .tactileClickable(pressedScale = 0.92f) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -958,6 +1400,9 @@ internal fun AiConfigCard(
     val firstModel = w.keys.firstOrNull()?.models?.firstOrNull()
     val sub = if (firstModel != null) "$host · $firstModel" else "$host · ${w.keys.size} Key"
     val copyKeyDescription = stringResource(R.string.home_cd_copy_first_key)
+    var scanTrigger by remember { mutableIntStateOf(0) }
+    val aiHealthy = status != null && (status == "OK" || status.startsWith("OK(") || status.startsWith("OK "))
+    val aiFailed = status != null && !aiHealthy
 
     VaultEntryCard(
         avatarName = w.entry.title,
@@ -968,13 +1413,34 @@ internal fun AiConfigCard(
         monoSubtitle = true,
         badge = statusBadge,
         trailingAction = onCopyFirstKey?.let { copy ->
-            { BkCopyButton(onCopy = copy, compact = true, contentDescription = copyKeyDescription) }
+            {
+                BkCopyButton(
+                    onCopy = {
+                        scanTrigger++
+                        copy()
+                    },
+                    compact = true,
+                    contentDescription = copyKeyDescription
+                )
+            }
         },
         onClick = onOpen,
         onLongClick = onLongClick,
         selectionMode = selectionMode,
         selected = selected,
-        onToggleSelect = onToggleSelect
+        onToggleSelect = onToggleSelect,
+        marathonCode = when {
+            aiHealthy -> "AI // ONLINE"
+            aiFailed -> "AI // FAULT"
+            else -> "AI // ${w.keys.size} KEYS"
+        },
+        marathonStrip = when {
+            aiFailed -> MarathonCardStrip.DANGER
+            aiHealthy -> MarathonCardStrip.MINT
+            w.entry.pinned -> MarathonCardStrip.VOLT
+            else -> MarathonCardStrip.MINT
+        },
+        marathonScanTrigger = scanTrigger
     )
 }
 
@@ -1019,6 +1485,16 @@ internal fun PromptCard(
         onLongClick = onLongClick,
         selectionMode = selectionMode,
         selected = selected,
-        onToggleSelect = onToggleSelect
+        onToggleSelect = onToggleSelect,
+        marathonCode = when (type) {
+            PromptType.IMAGEGEN -> "PROMPT // IMG"
+            PromptType.CUSTOM -> "PROMPT // TPL"
+            PromptType.REGULAR -> "PROMPT // TXT"
+        },
+        marathonStrip = when (type) {
+            PromptType.IMAGEGEN -> MarathonCardStrip.VIOLET
+            PromptType.CUSTOM -> MarathonCardStrip.VOLT
+            PromptType.REGULAR -> MarathonCardStrip.WHITE
+        }
     )
 }

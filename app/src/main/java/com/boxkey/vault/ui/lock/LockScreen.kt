@@ -62,6 +62,20 @@ import com.boxkey.vault.ui.components.BkPrimaryButton
 import com.boxkey.vault.ui.components.BkSecondaryButton
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.DotMatrixTone
+import com.boxkey.vault.ui.theme.DotMatrixVariant
+import com.boxkey.vault.ui.theme.MarathonCardStrip
+import com.boxkey.vault.ui.theme.MarathonCrtViewport
+import com.boxkey.vault.ui.theme.MarathonDotMatrix
+import com.boxkey.vault.ui.theme.MarathonMarquee
+import com.boxkey.vault.ui.theme.MarathonMicroMatrix
+import com.boxkey.vault.ui.theme.MarathonReticleFrame
+import com.boxkey.vault.ui.theme.MarathonScrambleText
+import com.boxkey.vault.ui.theme.MarathonSplitBadge
+import com.boxkey.vault.ui.theme.MarathonVaultCard
+import com.boxkey.vault.ui.theme.MarqueeVariant
+import com.boxkey.vault.ui.theme.MicroMatrixShape
+import com.boxkey.vault.ui.theme.MicroMatrixVariant
 import com.boxkey.vault.ui.theme.shakeOnTrigger
 import com.boxkey.vault.vault.VaultState
 
@@ -69,6 +83,7 @@ import com.boxkey.vault.vault.VaultState
 @Composable
 fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentActivity) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     val passwordMode by vm.passwordMode.collectAsState()
     val password by vm.password.collectAsState()
     val error by vm.error.collectAsState()
@@ -100,37 +115,72 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
     ) {
         Spacer(Modifier.weight(1f))
 
-        // 品牌标识：克制的柔和图标盒，零花哨渐变与霓虹
-        Box(
-            Modifier
-                .size(72.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(c.accentSoft)
-                .border(0.75.dp, c.accent.copy(alpha = 0.22f), RoundedCornerShape(22.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Lock,
-                contentDescription = null,
-                tint = c.accent,
-                modifier = Modifier.size(30.dp)
-            )
+        // 品牌标识：经典为克制柔和图标盒；Marathon 1:1 复刻官方 MEMORY 3D 芯片点阵 CRT 卡片
+        if (isMarathon) {
+            val matrixTone = when {
+                error != null || throttle > 0 -> DotMatrixTone.DANGER
+                busy -> DotMatrixTone.PRIMARY
+                else -> DotMatrixTone.COBALT
+            }
+            MarathonVaultCard(
+                strip = if (error != null || throttle > 0) MarathonCardStrip.DANGER else MarathonCardStrip.VOLT,
+                active = busy,
+                code = if (busy) "192S // DECRYPTING" else "192S // VAULT LOCKED",
+                title = stringResource(R.string.lock_brand),
+                badge = { MarathonSplitBadge(label = "MEMORY", pixelGlyphSeed = 0) },
+                footerCaption = "AES-256-GCM // PBKDF2-HMAC",
+                reticleSymbol = "+",
+                bodyPadding = 12.dp
+            ) {
+                MarathonCrtViewport(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(132.dp),
+                    borderColor = if (error != null || throttle > 0) c.danger else c.borderStrong
+                ) {
+                    MarathonDotMatrix(
+                        variant = DotMatrixVariant.MEMORY,
+                        size = 112.dp,
+                        tone = matrixTone,
+                        speed = if (busy) 1.85f else 0.95f
+                    )
+                }
+            }
+        } else {
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(c.accentSoft)
+                    .border(0.75.dp, c.accent.copy(alpha = 0.22f), RoundedCornerShape(22.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = c.accent,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
         }
 
-        Spacer(Modifier.height(20.dp))
-        Text(
-            text = stringResource(R.string.lock_brand),
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.5).sp,
-            color = c.textPrimary
-        )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(if (isMarathon) 14.dp else 20.dp))
+        if (!isMarathon) {
+            Text(
+                text = stringResource(R.string.lock_brand),
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                color = c.textPrimary
+            )
+            Spacer(Modifier.height(6.dp))
+        }
         Text(
             text = stringResource(
                 if (passwordMode) R.string.lock_subtitle_password else R.string.lock_subtitle_biometric
             ),
-            fontSize = 14.sp,
+            fontSize = if (isMarathon) 12.5.sp else 14.sp,
+            fontFamily = if (isMarathon) c.monoFamily else null,
             color = c.textSecondary,
             textAlign = TextAlign.Center
         )
@@ -178,12 +228,12 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
                             imeAction = ImeAction.Done
                         ),
                         keyboardActions = KeyboardActions(onDone = { vm.unlockWithPassword() }),
-                        shape = RoundedCornerShape(13.dp),
+                        shape = RoundedCornerShape(if (isMarathon) 0.dp else 13.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = c.accent,
                             unfocusedBorderColor = c.borderStrong,
                             focusedContainerColor = c.surface,
-                            unfocusedContainerColor = c.surface,
+                            unfocusedContainerColor = if (isMarathon) c.background else c.surface,
                             errorBorderColor = c.danger
                         ),
                         modifier = Modifier
@@ -201,14 +251,19 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(top = 10.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(if (isMarathon) 0.dp else 10.dp))
                                     .background(c.dangerSoft)
+                                    .then(
+                                        if (isMarathon) Modifier.border(1.dp, c.danger.copy(alpha = 0.6f))
+                                        else Modifier
+                                    )
                                     .padding(horizontal = 12.dp, vertical = 9.dp)
                             ) {
                                 Text(
                                     text = msg,
                                     color = c.danger,
                                     fontSize = 13.sp,
+                                    fontFamily = if (isMarathon) c.monoFamily else null,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -285,8 +340,12 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(if (isMarathon) 0.dp else 12.dp))
                     .background(c.warnSoft)
+                    .then(
+                        if (isMarathon) Modifier.border(1.dp, c.warn.copy(alpha = 0.55f))
+                        else Modifier
+                    )
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Text(
@@ -300,22 +359,34 @@ fun LockScreen(vm: LockViewModel, locked: VaultState.Locked, activity: FragmentA
             Spacer(Modifier.height(14.dp))
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_shield),
-                contentDescription = null,
-                tint = c.textTertiary,
-                modifier = Modifier.size(14.dp)
+        if (isMarathon) {
+            MarathonMarquee(
+                items = listOf(
+                    "UESC // ENCRYPTED_VAULT",
+                    "AES-256-GCM",
+                    "ZERO_CLOUD_LEAK",
+                    "STANDBY // AUTH_REQUIRED"
+                ),
+                variant = if (error != null) MarqueeVariant.DARK else MarqueeVariant.VOLT
             )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                stringResource(R.string.lock_security_note),
-                fontSize = 12.sp,
-                color = c.textTertiary
-            )
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_shield),
+                    contentDescription = null,
+                    tint = c.textTertiary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(R.string.lock_security_note),
+                    fontSize = 12.sp,
+                    color = c.textTertiary
+                )
+            }
         }
         Spacer(Modifier.height(20.dp))
     }

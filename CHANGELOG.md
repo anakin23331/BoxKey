@@ -14,6 +14,26 @@
 
 ---
 
+## [0.21.6] - 2026-12
+
+`versionCode = 30` · Room Schema **v10**（未变更）· `minSdk = 29` / `targetSdk = 36` · MIT License
+
+### 新增
+
+- **全新「失落星船 Marathon UESC-UI v2.0」界面主题与点阵引擎动效**：
+  - 设置页「外观」新增 **界面风格** 切换，支持在「经典密盒」与「失落星船 Marathon UESC-UI」之间自由切换，并内置 **5 套官方色板**（`VOLT / ETHER / STANDBY / ALARM / SPEC`）；经典模式 100% 保持原貌。
+  - 将 CRT 磷光点阵动画有机融入真实界面（顶栏 `28×28dp` 实时徽标不遮挡列表视野、2FA 卡片实时 30 秒倒计时点阵环、锁屏/初始化/密码体检/密码生成器/空态与加载态），采用纯绘制阶段点击动效杜绝点击撑大布局，并全量适配所有弹窗与底部面板（含 CSV 导出、详情/编辑、设置、分组/标签管理、回收站与 2FA 二维码）。
+
+### 修复
+
+- **修复 Via 等基于系统 WebView 的浏览器自动填充保存错位与打字打断问题**：
+  - 将 `mark.via` / `mark.via.gp` 移出 `autofill_service.xml` 的 `<compatibility-package>`，恢复使用系统 WebView 原生 Autofill 虚拟视图结构，消除无障碍兼容桥导致的会话销毁、输入截断与字段信息丢失。
+  - 升级字段分类器与保存解析链路：修复邮箱框被 `VISIBLE_PASSWORD` 或合并标签误判为密码、保存时仅看最后一个 `FillContext` 且未锁定字段 ID 导致「邮箱落入密码栏且密码丢失」的问题；新增 `FillResponse#clientState`（仅含 `AutofillId`/站点/强信号标记，绝无明文）、多上下文合并、纯掩码串拦截与密码首尾空格原样保留。
+  - 补全对 Chromium WebView `HtmlInfo` 的 `id` / `label` 属性提取，新增 `setIgnoredIds` 屏蔽地址栏/搜索框干扰、打字期重复请求抑制（零新弹窗抢焦点）及浏览器签名核验短时缓存。
+- **修复复制或查看单账号 / AI / 提示词 / 2FA 后自动跳到列表顶部**：移除首页、搜索、详情页、密盒速填浮层及通知栏接力复制中刷新 `lastUsedAt` 的逻辑，复制后严格保持条目原有顺序不变。
+
+---
+
 ## [0.21.5] - 2026-12
 
 `versionCode = 29` · Room Schema **v10**（未变更）· `minSdk = 29` / `targetSdk = 36` · MIT License

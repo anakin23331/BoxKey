@@ -71,39 +71,66 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.boxkey.vault.data.db.VaultGroup
+import com.boxkey.vault.ui.theme.BkAdaptiveBottomSheet
+import com.boxkey.vault.ui.theme.BkAdaptiveDialog
 import com.boxkey.vault.ui.theme.BkMotion
 import com.boxkey.vault.ui.theme.BkTheme
+import com.boxkey.vault.ui.theme.BurstVariant
+import com.boxkey.vault.ui.theme.MarathonKeycap
+import com.boxkey.vault.ui.theme.MarathonListItemRow
+import com.boxkey.vault.ui.theme.MarathonReticlePlus
 import com.boxkey.vault.ui.theme.tactileClickable
 
-/** 详情/卡片里的小标签胶囊。 */
+/** 详情/卡片里的小标签胶囊 / Marathon 0dp 铭牌。 */
 @Composable
 fun TagPill(name: String, modifier: Modifier = Modifier) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     Box(
         modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(c.surfaceMuted)
-            .padding(horizontal = 9.dp, vertical = 4.dp)
+            .then(
+                if (isMarathon) {
+                    Modifier
+                        .background(c.surfaceElevated)
+                        .border(1.dp, c.border)
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(c.surfaceMuted)
+                }
+            )
+            .padding(horizontal = if (isMarathon) 7.dp else 9.dp, vertical = if (isMarathon) 2.5.dp else 4.dp)
     ) {
         Text(
             text = "# $name",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = if (isMarathon) 11.sp else 12.sp,
+            fontWeight = if (isMarathon) FontWeight.Bold else FontWeight.Medium,
+            fontFamily = if (isMarathon) c.monoFamily else null,
             color = c.textSecondary
         )
     }
 }
 
-/** 详情/主页卡片展示所属分组的精致胶囊。 */
+/** 详情/主页卡片展示所属分组的精致胶囊 / Marathon 0dp 方块分域签。 */
 @Composable
 fun GroupPill(name: String, modifier: Modifier = Modifier, compact: Boolean = false) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     Row(
         modifier
-            .clip(RoundedCornerShape(if (compact) 6.dp else 8.dp))
-            .background(c.accentSoft)
+            .then(
+                if (isMarathon) {
+                    Modifier
+                        .background(c.accentSoft)
+                        .border(1.dp, c.accent.copy(alpha = 0.42f))
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(if (compact) 6.dp else 8.dp))
+                        .background(c.accentSoft)
+                }
+            )
             .padding(
-                horizontal = if (compact) 7.dp else 9.dp,
+                horizontal = if (compact) 6.dp else 9.dp,
                 vertical = if (compact) 2.dp else 4.dp
             ),
         verticalAlignment = Alignment.CenterVertically,
@@ -112,13 +139,14 @@ fun GroupPill(name: String, modifier: Modifier = Modifier, compact: Boolean = fa
         Box(
             Modifier
                 .size(if (compact) 3.5.dp else 4.dp)
-                .clip(CircleShape)
+                .then(if (isMarathon) Modifier else Modifier.clip(CircleShape))
                 .background(c.accent)
         )
         Text(
             text = name,
-            fontSize = if (compact) 10.5.sp else 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = if (compact) 10.sp else 11.5.sp,
+            fontWeight = if (isMarathon) FontWeight.Bold else FontWeight.SemiBold,
+            fontFamily = if (isMarathon) c.monoFamily else null,
             color = c.accent,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -332,6 +360,7 @@ private fun GroupNameDialog(
     onConfirm: (String) -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     var name by remember { mutableStateOf(initial) }
 
     fun submit() {
@@ -339,40 +368,30 @@ private fun GroupNameDialog(
         if (trimmed.isNotEmpty()) onConfirm(trimmed)
     }
 
-    AlertDialog(
+    BkAdaptiveDialog(
         onDismissRequest = onDismiss,
-        containerColor = c.surface,
-        title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                placeholder = { Text("分组名称", fontSize = 14.sp, color = c.textTertiary) },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = c.accent,
-                    unfocusedBorderColor = c.borderStrong
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { submit() }, enabled = name.isNotBlank()) {
-                Text(
-                    confirmText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (name.isNotBlank()) c.accent else c.textTertiary
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消", fontSize = 14.sp, color = c.textSecondary) }
-        }
-    )
+        title = title,
+        code = "VAULT // GROUP",
+        confirmText = confirmText,
+        onConfirm = { submit() },
+        confirmEnabled = name.isNotBlank(),
+        dismissText = "取消"
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            placeholder = { Text("分组名称", fontSize = 14.sp, color = c.textTertiary) },
+            singleLine = true,
+            shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = c.accent,
+                unfocusedBorderColor = c.borderStrong
+            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 /* ============ 2×3 极简圆点握把（纯 Canvas，绝不依赖 material-icons-extended） ============ */
@@ -462,36 +481,46 @@ fun GroupManageSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
+    val isMarathon = BkTheme.isMarathon
+    val sheetTitle = if (scopeLabel.isBlank()) "管理分组" else "管理${scopeLabel}分组"
+    val sheetSubtitle = when {
+        groups.size >= 2 && scopeLabel.isNotBlank() ->
+            "按住左侧握把上下拖动排序 · 仅作用于${scopeLabel}"
+        groups.size >= 2 -> "按住左侧握把上下拖动排序"
+        scopeLabel.isBlank() -> "用分组整理条目"
+        else -> "仅作用于${scopeLabel}，与其他类型完全独立"
+    }
+
+    BkAdaptiveBottomSheet(
+        onDismissRequest = onDismiss,
+        title = sheetTitle,
+        code = "VAULT // GROUPS",
+        subtitle = sheetSubtitle
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .navigationBarsPadding()
                 // 拖拽期间禁用面板滚动，避免手势被 ModalBottomSheet 抢走
                 .verticalScroll(rememberScrollState(), enabled = draggingId == null)
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+                .padding(top = if (isMarathon) 14.dp else 0.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = if (scopeLabel.isBlank()) "管理分组" else "管理${scopeLabel}分组",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = c.textPrimary
-                )
-                Text(
-                    text = when {
-                        groups.size >= 2 && scopeLabel.isNotBlank() ->
-                            "按住左侧握把上下拖动排序 · 仅作用于${scopeLabel}"
-                        groups.size >= 2 -> "按住左侧握把上下拖动排序"
-                        scopeLabel.isBlank() -> "用分组整理条目"
-                        else -> "仅作用于${scopeLabel}，与其他类型完全独立"
-                    },
-                    fontSize = 12.5.sp,
-                    color = c.textSecondary
-                )
+            if (!isMarathon) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = sheetTitle,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c.textPrimary
+                    )
+                    Text(
+                        text = sheetSubtitle,
+                        fontSize = 12.5.sp,
+                        color = c.textSecondary
+                    )
+                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -500,23 +529,25 @@ fun GroupManageSheet(
                     onValueChange = { newName = it },
                     placeholder = { Text("输入新分组名称", fontSize = 14.sp, color = c.textTertiary) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = c.accent,
-                        unfocusedBorderColor = c.border,
+                        unfocusedBorderColor = if (isMarathon) c.borderStrong else c.border,
                         focusedContainerColor = c.surface,
-                        unfocusedContainerColor = c.surfaceMuted.copy(alpha = 0.45f)
+                        unfocusedContainerColor = if (isMarathon) c.background else c.surfaceMuted.copy(alpha = 0.45f)
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submitNew() }),
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
+                val addBtnShape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp)
                 Box(
                     Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(addBtnShape)
                         .background(if (newName.isNotBlank()) c.accent else c.surfaceMuted)
+                        .then(if (isMarathon) Modifier.border(1.dp, if (newName.isNotBlank()) c.accent else c.borderStrong) else Modifier)
                         .tactileClickable(enabled = newName.isNotBlank(), pressedScale = 0.92f, haptic = true) { submitNew() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -702,20 +733,22 @@ fun GroupManageSheet(
     }
 
     deleteTarget?.let { group ->
-        AlertDialog(
+        BkAdaptiveDialog(
             onDismissRequest = { deleteTarget = null },
-            containerColor = c.surface,
-            title = { Text("删除「${group.name}」？", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary) },
-            text = { Text("删除分组不会删除里面的条目，它们将自动回到「未分组」。", fontSize = 14.sp, color = c.textSecondary) },
-            confirmButton = {
-                TextButton(onClick = { onDelete(group.id); deleteTarget = null }) {
-                    Text("删除", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.danger)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("取消", fontSize = 14.sp, color = c.textSecondary) }
-            }
-        )
+            title = "删除「${group.name}」？",
+            code = "VAULT // DEL_GROUP",
+            danger = true,
+            confirmText = "删除",
+            onConfirm = { onDelete(group.id); deleteTarget = null },
+            dismissText = "取消"
+        ) {
+            Text(
+                "删除分组不会删除里面的条目，它们将自动回到「未分组」。",
+                fontSize = 13.5.sp,
+                color = c.textSecondary,
+                lineHeight = 20.sp
+            )
+        }
     }
 }
 
@@ -732,6 +765,7 @@ fun BatchGroupSheet(
     onCreateAndApply: (String) -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
     var newName by remember { mutableStateOf("") }
 
     fun submitNew() {
@@ -742,29 +776,38 @@ fun BatchGroupSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
+    val sheetTitle = if (selectedCount <= 1) "设置${scopeLabel}分组" else "将 $selectedCount 项${scopeLabel}移至分组"
+    val sheetSubtitle = "点选分组立即生效，或输入名称新建并移入"
+
+    BkAdaptiveBottomSheet(
+        onDismissRequest = onDismiss,
+        title = sheetTitle,
+        code = "VAULT // ASSIGN_GROUP",
+        subtitle = sheetSubtitle
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+                .padding(top = if (isMarathon) 14.dp else 0.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = if (selectedCount <= 1) "设置${scopeLabel}分组" else "将 $selectedCount 项${scopeLabel}移至分组",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = c.textPrimary
-                )
-                Text(
-                    text = "点选分组立即生效，或输入名称新建并移入",
-                    fontSize = 12.5.sp,
-                    color = c.textSecondary
-                )
+            if (!isMarathon) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = sheetTitle,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c.textPrimary
+                    )
+                    Text(
+                        text = sheetSubtitle,
+                        fontSize = 12.5.sp,
+                        color = c.textSecondary
+                    )
+                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -773,23 +816,25 @@ fun BatchGroupSheet(
                     onValueChange = { newName = it },
                     placeholder = { Text("新建${scopeLabel}分组并移入", fontSize = 14.sp, color = c.textTertiary) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = c.accent,
-                        unfocusedBorderColor = c.border,
+                        unfocusedBorderColor = if (isMarathon) c.borderStrong else c.border,
                         focusedContainerColor = c.surface,
-                        unfocusedContainerColor = c.surfaceMuted.copy(alpha = 0.45f)
+                        unfocusedContainerColor = if (isMarathon) c.background else c.surfaceMuted.copy(alpha = 0.45f)
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submitNew() }),
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
+                val addBtnShape = RoundedCornerShape(if (isMarathon) 0.dp else 12.dp)
                 Box(
                     Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(addBtnShape)
                         .background(if (newName.isNotBlank()) c.accent else c.surfaceMuted)
+                        .then(if (isMarathon) Modifier.border(1.dp, if (newName.isNotBlank()) c.accent else c.borderStrong) else Modifier)
                         .tactileClickable(enabled = newName.isNotBlank(), pressedScale = 0.92f, haptic = true) { submitNew() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -803,30 +848,67 @@ fun BatchGroupSheet(
             }
 
             BkGroupCard {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .tactileClickable(pressedScale = 0.98f, haptic = true) { onApplyGroup(null) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(c.textTertiary.copy(alpha = 0.45f)))
-                    Text("移出分组（未分组）", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.textSecondary, modifier = Modifier.weight(1f))
-                }
-                groups.forEach { group ->
-                    BkGroupDivider(startIndent = 16.dp)
+                if (isMarathon) {
+                    MarathonListItemRow(
+                        onClick = { onApplyGroup(null) },
+                        burstVariant = BurstVariant.RETICLE
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(Modifier.size(7.dp).background(c.textTertiary.copy(alpha = 0.45f)))
+                            Text("移出分组（未分组）", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.textSecondary, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    groups.forEach { group ->
+                        BkGroupDivider(startIndent = 16.dp)
+                        MarathonListItemRow(
+                            onClick = { onApplyGroup(group.id) },
+                            burstVariant = BurstVariant.RETICLE
+                        ) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(Modifier.size(7.dp).background(c.accent))
+                                Text(group.name, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = c.textPrimary, modifier = Modifier.weight(1f))
+                                MarathonReticlePlus(symbol = ">", size = 22.dp)
+                            }
+                        }
+                    }
+                } else {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .tactileClickable(pressedScale = 0.98f, haptic = true) { onApplyGroup(group.id) }
+                            .tactileClickable(pressedScale = 0.98f, haptic = true) { onApplyGroup(null) }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(c.accent))
-                        Text(group.name, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.textPrimary, modifier = Modifier.weight(1f))
-                        Text("移入", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c.accent)
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(c.textTertiary.copy(alpha = 0.45f)))
+                        Text("移出分组（未分组）", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.textSecondary, modifier = Modifier.weight(1f))
+                    }
+                    groups.forEach { group ->
+                        BkGroupDivider(startIndent = 16.dp)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .tactileClickable(pressedScale = 0.98f, haptic = true) { onApplyGroup(group.id) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(c.accent))
+                            Text(group.name, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = c.textPrimary, modifier = Modifier.weight(1f))
+                            Text("移入", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c.accent)
+                        }
                     }
                 }
             }
@@ -853,6 +935,103 @@ fun EntryActionSheet(
     onDismiss: () -> Unit
 ) {
     val c = BkTheme.colors
+    val isMarathon = BkTheme.isMarathon
+    if (isMarathon) {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            containerColor = c.surface,
+            dragHandle = null,
+            shape = RoundedCornerShape(0.dp)
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+            ) {
+                // 1:1 `.mui-modal-head` 实心主色合约顶栏
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(c.accent)
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "ACTION // DISPATCH",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = c.monoFamily,
+                        letterSpacing = 1.2.sp,
+                        color = c.onAccent.copy(alpha = 0.78f)
+                    )
+                    Text(
+                        text = title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = c.onAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            fontSize = 11.5.sp,
+                            fontFamily = c.monoFamily,
+                            color = c.onAccent.copy(alpha = 0.82f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .border(1.dp, c.borderStrong)
+                ) {
+                    actions.forEachIndexed { idx, act ->
+                        if (idx > 0) BkGroupDivider(startIndent = 0.dp)
+                        val color = if (act.danger) c.danger else c.textPrimary
+                        val iconTint = if (act.danger) c.danger else c.accent
+                        MarathonListItemRow(
+                            onClick = {
+                                onDismiss()
+                                act.onClick()
+                            },
+                            accentColor = if (act.danger) c.danger else c.accent,
+                            burstVariant = BurstVariant.SHARDS
+                        ) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                when {
+                                    act.customIcon != null -> act.customIcon.invoke(iconTint)
+                                    act.icon != null -> Icon(act.icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
+                                }
+                                Text(
+                                    text = act.label,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = color,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MarathonReticlePlus(
+                                    symbol = if (act.danger) "!" else ">",
+                                    size = 20.dp,
+                                    accentColor = if (act.danger) c.danger else c.accent
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
         Column(
             Modifier

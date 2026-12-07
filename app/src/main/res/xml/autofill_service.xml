@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 自动填充服务声明：settingsActivity 指向应用主界面，供系统「自动填充设置」入口跳转。
      compatibility-package 让系统按兼容模式解析浏览器的 WebView/DOM 登录表单，
-     maxLongVersionCode 取足够大的值，避免浏览器升级后兼容模式失效。 -->
+     maxLongVersionCode 取足够大的值，避免浏览器升级后兼容模式失效。
+
+     注意：**原生基于 Android System WebView 的浏览器（如 Via / mark.via）不得列入
+     compatibility-package**。minSdk = 29 下系统已原生支持 Android Autofill 的虚拟视图
+     结构，强行开启兼容模式会让系统退化到无障碍桥（CompatibilityBridge），并带来两个问题：
+     1. htmlInfo / autofillValue 在桥接路径上丢失，字段类型与取值都不可靠（错把邮箱当密码）；
+     2. 每敲一个字都会触发 TYPE_VIEW_TEXT_CHANGED，导致 onFillRequest 被逐字重放
+        （吞首字、抢焦点、打断输入法）。
+     因此这里只保留真正需要兼容模式的老式 / 自绘 WebView 浏览器。 -->
 <autofill-service xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:settingsActivity="com.boxkey.vault.MainActivity"
@@ -20,8 +28,6 @@
     <compatibility-package android:name="com.sec.android.app.sbrowser" android:maxLongVersionCode="10000000000" />
     <compatibility-package android:name="com.quark.browser" android:maxLongVersionCode="10000000000" />
     <compatibility-package android:name="com.ucmobile" android:maxLongVersionCode="10000000000" />
-    <compatibility-package android:name="mark.via" android:maxLongVersionCode="10000000000" />
-    <compatibility-package android:name="mark.via.gp" android:maxLongVersionCode="10000000000" />
     <compatibility-package android:name="com.duckduckgo.mobile.android" android:maxLongVersionCode="10000000000" />
     <compatibility-package android:name="com.mi.globalbrowser" android:maxLongVersionCode="10000000000" />
     <compatibility-package android:name="com.android.browser" android:maxLongVersionCode="10000000000" />
